@@ -1,0 +1,14 @@
+# Qwen Code: shell is run_shell_command, reader is read_file, questions are
+# ask_user_question; plan-mode tools are snake_case; AGENTS.md is the context file.
+# Named STAR agents carry actual model ids. The dispatch paragraph selects them;
+# drop Claude's per-call field because Qwen's model parameter names model grades.
+AskUserQuestion	`ask_user_question`
+`Agent`	`agent`
+\bBash\b	`run_shell_command`
+`Read`	`read_file`
+, `model:` the (?:READ|EXEC|PLAN) tier value read from `.env`, omitted when that key is empty	
+、`model:` 取从 `.env` 读到的 (?:READ|EXEC|PLAN) 档值，该键为空时不带这个参数	
+; `model:` the EXEC tier value read from `.env`, the READ tier value for that read-only case, omitted when the key is empty	
+`ExitPlanMode`	`exit_plan_mode`
+ExitPlanMode	exit_plan_mode
+EnterPlanMode	enter_plan_mode

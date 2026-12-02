@@ -1,0 +1,14 @@
+# Kimi Code: skills are invoked as /skill:<name>; the context file is AGENTS.md;
+# The dispatch paragraph supplies model only when the secondary-model pool exposes
+# it, instead of unconditionally carrying Claude's field at each call site. The
+# question tool's multi-select field is snake_case.
+, `model:` the (?:READ|EXEC|PLAN) tier value read from `.env`, omitted when that key is empty	
+、`model:` 取从 `.env` 读到的 (?:READ|EXEC|PLAN) 档值，该键为空时不带这个参数	
+; `model:` the EXEC tier value read from `.env`, the READ tier value for that read-only case, omitted when the key is empty	
+or `Explore` when the step is read-only orientation	or `explore` when the step is read-only orientation
+multiSelect	multi_select
+subagent_type: Explore	subagent_type: explore
+subagent_type: general-purpose	subagent_type: coder
+headless or scripted runs	non-interactive `kimi -p` runs, no human to answer
+headless / scripted	non-interactive `kimi -p`, no human to answer
+headless/scripted	non-interactive `kimi -p`, no human to answer

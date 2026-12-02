@@ -1,0 +1,10 @@
+# Pi: the question tool is the vendored star_questionnaire, sub-agents go through
+# star_subagent, the shell is bash and the reader is read. The dispatch paragraph
+# supplies model in single/tasks/chain form instead of Claude's per-call clause.
+AskUserQuestion	`star_questionnaire`
+`Agent`	`star_subagent`
+\bBash\b	`bash`
+`Read`	`read`
+, `model:` the (?:READ|EXEC|PLAN) tier value read from `.env`, omitted when that key is empty	
+、`model:` 取从 `.env` 读到的 (?:READ|EXEC|PLAN) 档值，该键为空时不带这个参数	
+; `model:` the EXEC tier value read from `.env`, the READ tier value for that read-only case, omitted when the key is empty	

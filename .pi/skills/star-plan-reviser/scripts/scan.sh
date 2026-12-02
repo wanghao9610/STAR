@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-plan-reviser/scripts/scan.sh

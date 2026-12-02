@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-proj-adopt/assets/exec_log_reconstructed_zh.md

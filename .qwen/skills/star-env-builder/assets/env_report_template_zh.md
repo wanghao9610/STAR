@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-env-builder/assets/env_report_template_zh.md

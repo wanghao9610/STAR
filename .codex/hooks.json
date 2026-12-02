@@ -1,0 +1,44 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".codex/hooks/star_commit_guard.sh",
+            "statusMessage": "Checking the command against conventions §1 and §2"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".codex/hooks/star_involve_gate.sh",
+            "statusMessage": "Checking INVOLVE before the approval prompt"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".codex/hooks/star_model_id.sh",
+            "statusMessage": "Recording session model id for STAR provenance"
+          },
+          {
+            "type": "command",
+            "command": ".codex/hooks/star_memory.sh",
+            "statusMessage": "Loading STAR project memory"
+          }
+        ]
+      }
+    ]
+  }
+}

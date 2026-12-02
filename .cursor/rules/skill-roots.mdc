@@ -1,0 +1,43 @@
+---
+description: Skill root ownership and which copy Cursor Agent must follow
+alwaysApply: true
+---
+
+Guidelines for loading skills from tool-specific roots without mixing incompatible instructions.
+
+**Tradeoff:** These guidelines favor predictable tool behavior over treating every discovered skill as interchangeable.
+
+## 1. Respect Root Ownership
+
+**Use one authoritative copy per tool. Keep tool-specific instructions separate.**
+
+Cursor scans `.cursor/skills/` and `.agents/skills/` as native roots, plus `.claude/skills/` and `.codex/skills/` for compatibility. It surfaces one entry per skill `name`, so when the same skill exists in several roots only one copy is presented to the agent, and it is not necessarily the Cursor-owned one — in this repo all fifteen `star-*` skills are surfaced from `.agents/skills/`, the tool-neutral copies. Section 2 is what corrects that. This repo gives each tool-specific root an owner, and the shared root none:
+
+| Root | Owner tool | Adaptation |
+|------|------------|------------|
+| `.cursor/skills/` | **Cursor** | `SwitchMode` plan gate, `Task` subagents, `AskQuestion` |
+| `.agents/skills/` | **none** — the shared `AGENTS.md` root every agent reads | no tool named at all: bare `star-*` invoke, "your plan tool", "a read-only sub-agent" / "a writing sub-agent", "your question tool" |
+| `.claude/skills/` | **Claude** | `/star-*` invoke, `AskUserQuestion`, `EnterPlanMode`/`ExitPlanMode` |
+
+Do not treat these three trees as interchangeable. Keep tool-specific wording in the matching root only.
+
+## 2. Follow the Cursor-Owned Copy
+
+**When duplicate skills exist, Cursor Agent must use the copy under `.cursor/skills/`.**
+
+- For `star-*`, and any other skill that exists in multiple roots, read and follow `.cursor/skills/<name>/`.
+- This holds even when the surfaced entry points somewhere else: the path shown in the skill listing is where Cursor found a copy, not the copy to act on. Open `.cursor/skills/<name>/SKILL.md` yourself and follow that. The surfaced copy names no Cursor tool — "your question tool" where `.cursor` says `AskQuestion` — so acting on it costs you the Cursor-specific instructions.
+- Ignore sibling copies under `.agents/skills/` and `.claude/skills/` unless the user explicitly asks for the tool-neutral or the Claude wording.
+- When linking hand-offs, keep `/star-*` names, but still load instructions from `.cursor/skills/`.
+
+## 3. Reduce Duplicate Discovery in the Cursor UI
+
+**Hide compatible third-party copies where possible. Prefer this rule when duplicates remain.**
+
+- Turn **off** Settings → Rules, Skills and Subagents → **Include third-party Plugins, Skills, and other configs** so `.claude/skills/` (compatibility) is not ingested.
+- `.agents/skills/` is a **native** Cursor root, not third-party, so that toggle does not hide it, and it is the root that currently wins discovery. No setting resolves this; section 2 does, by instruction.
+- A project that only ever runs Cursor can delete the roots it does not use, which removes the competition at the source. This repo keeps all four because it ships them.
+
+---
+
+**These guidelines are working if:** Cursor Agent consistently loads the Cursor-owned skill, preserves tool-specific wording, and avoids ambiguous duplicate entries where the UI allows it.

@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/../../.agents/scripts/json.sh" || { echo "${0##*/}: cannot load .agents/scripts/json.sh; run execs/update.sh" >&2; exit 1; }
+# Resolve the involve level a gate hook should act on: the `involve=<level>`
+# token of the session's most recent STAR command, or `.env`'s INVOLVE when that
+# invocation carried none (workflow conventions §7.7, §7.12).
+#
+# Sourced by star_involve_gate.sh and star_bash_gate.sh; it
+# decides nothing itself. Prints one of low / medium / high, or nothing at all —
+# and nothing means "no level set", which every caller reads as no decision.
+#
+# Why the transcript. The token rides in the invocation the user typed, which
+# reaches the model and not the hook: a hook is a separate process, and its
+# payload carries the tool call, never the words that started the run. What the
+# payload does carry is `transcript_path`, and the transcript records a slash
+# command as <command-name>/star-auto</command-name> beside a <command-args>
+# block holding what was typed after it, and a skill dispatched through the Skill
+# tool as a tool_use block carrying that skill's `args`. Those two blocks are the
+# only places read here. Plain chat text is ignored on purpose: a message *about*
+# the level — "set involve=low for star-auto" — is discussion, and a grep over
+# loose text would take it for a setting.
+#
+# Scope. The most recent STAR command wins for as long as it is the most recent:
+# answering a question mid-run leaves it in force, and the next STAR command
+# replaces it — with .env when that one names no level. A run's level therefore
+# outlives the run itself, until the next command; .env stays the standing level
+# and the token is the temporary one.
+
+# The invocation's involve token, read from outside the stop line: the final
+# token, or one before `stop=`. The same word after `stop=` is stop-line text,
+# not the token — the rule .agents/commands/star-auto.md parses by.
+star__involve_token() { # $1 = the <command-args> text
+    local args="$1" words=() last word found=""
+    args="${args//$'\r'/ }"
+    args="${args//$'\n'/ }"
+    read -ra words <<< "${args}"
+    [[ ${#words[@]} -gt 0 ]] || return 0
+    last="${words[${#words[@]} - 1]}"
+    case "${last}" in
+        involve=low|involve=medium|involve=high) printf '%s' "${last#involve=}"; return 0 ;;
+    esac
+    for word in "${words[@]}"; do
+        case "${word}" in
+            stop=*) break ;;
+            involve=low|involve=medium|involve=high) found="${word#involve=}" ;;
+        esac
+    done
+    printf '%s' "${found}"
+}
+
+star__payload_field() { printf '%s' "$1" | star_json_field "$2" 2>/dev/null; }
+
+# The <command-args> of the last STAR invocation in the transcript, read from
+# two forms and taking whichever comes last in the file:
+#
+#   - a command the user typed, recorded as a user entry whose
+#     <command-name> starts with star, its token read from <command-args>;
+#   - a Skill tool call dispatching a star skill, recorded as a tool_use block
+#     in an assistant entry, its token read from the call's `args`.
+#
+# The second form exists because a skill often reaches the model wrapped in
+# another command — `/goal /star-auto … involve=low` records <command-name>/goal
+# and nothing else — and because star-auto forwards the token when it dispatches
+# star-plan-executor. Both are the user's token travelling on; neither shows up
+# as a STAR <command-name>.
+#
+# The two forms count differently, on purpose. A typed STAR command always
+# counts, token or none, so a bare `/star-plan-executor` falls back to .env — the
+# user retracting the level by not repeating it. A Skill call counts only when
+# its args carry an involve token: the model dispatching a skill on its own is
+# not the user speaking, and a mid-run `star-flow-status` with no args must not
+# reset a level the user set.
+#
+# Sidechain turns are skipped in both: a delegated subagent's invocation, and
+# whatever it dispatches, is not the user's.
+star__latest_star_command_args() { # $1 = transcript path
+    local transcript="$1"
+    [ -n "${transcript}" ] && [ -r "${transcript}" ] || return 0
+    star_json_invocations < "$transcript" 2>/dev/null
+}
+
+star__env_involve() { # $1 = project root
+    [ -r "$1/.env" ] || return 0
+    LC_ALL=C awk '
+        /^[[:blank:]]*(export[[:blank:]]+)?INVOLVE=/ { sub(/^[^=]*=/, ""); sub(/\r$/, ""); value = $0 }
+        END {
+            q = sprintf("%c", 39); lv = "(low|medium|high)"
+            if (value !~ ("^(" lv "|\"" lv "\"|" q lv q ")([[:blank:]]+#[^\r]*)?[[:blank:]]*$")) exit
+            sub(/[[:blank:]].*$/, "", value); gsub(/"/, "", value); gsub(q, "", value); print value
+        }' "$1/.env"
+}
+
+star_involve_level() { # $1 = hook payload, $2 = project root
+    local args level
+    args="$(star__latest_star_command_args "$(star__payload_field "$1" transcript_path)")"
+    if [ -n "${args}" ]; then
+        level="$(star__involve_token "${args}")"
+        [ -n "${level}" ] && { printf '%s' "${level}"; return 0; }
+    fi
+    star__env_involve "$2"
+}

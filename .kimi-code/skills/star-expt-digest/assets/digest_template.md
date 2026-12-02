@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-expt-digest/assets/digest_template.md

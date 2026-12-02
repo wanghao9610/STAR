@@ -1,0 +1,3 @@
+# Claude-specific wording is recorded in claude.overrides. This ordered table is
+# available for broad neutral-to-Claude vocabulary substitutions when one is
+# preferable to repeating the same anchored override.

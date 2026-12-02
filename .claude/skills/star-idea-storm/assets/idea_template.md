@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-idea-storm/assets/idea_template.md

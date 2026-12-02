@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-metd-summarize/scripts/scan.sh

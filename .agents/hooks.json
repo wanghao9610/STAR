@@ -1,0 +1,44 @@
+{
+  "star-session-init": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "../.agy/hooks/star_model_id.sh",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "../.agy/hooks/star_memory.sh",
+        "timeout": 10
+      }
+    ]
+  },
+  "star-commit-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "../.agy/hooks/star_commit_guard.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  },
+  "star-involve-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "../.agy/hooks/star_involve_gate.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

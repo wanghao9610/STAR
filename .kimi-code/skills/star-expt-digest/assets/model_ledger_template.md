@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-expt-digest/assets/model_ledger_template.md

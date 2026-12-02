@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-refs-reviewer/assets/refs_index_template.md

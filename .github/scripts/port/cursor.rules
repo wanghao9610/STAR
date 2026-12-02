@@ -1,0 +1,13 @@
+# Cursor: the terminal is Shell, sub-agents are Task, questions are AskQuestion,
+# and plan mode is entered by switching modes rather than by a dedicated tool.
+# Named STAR agents carry the stamped flat tier id and the dispatch paragraph
+# checks Cursor's selectable Task model list; drop Claude's inline .env model clause.
+AskUserQuestion	AskQuestion
+`Agent`	`Task`
+\bBash\b	Shell
+, `model:` the (?:READ|EXEC|PLAN) tier value read from `.env`, omitted when that key is empty	
+、`model:` 取从 `.env` 读到的 (?:READ|EXEC|PLAN) 档值，该键为空时不带这个参数	
+; `model:` the EXEC tier value read from `.env`, the READ tier value for that read-only case, omitted when the key is empty	
+multiSelect	allow_multiple
+subagent_type: Explore	subagent_type: explore
+subagent_type: general-purpose	subagent_type: explore

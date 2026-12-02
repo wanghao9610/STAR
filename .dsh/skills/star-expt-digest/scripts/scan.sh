@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-expt-digest/scripts/scan.sh

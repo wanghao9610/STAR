@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-plan-decomposer/scripts/scan.sh

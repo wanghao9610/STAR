@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-metd-summarize/assets/overview_template_zh.md

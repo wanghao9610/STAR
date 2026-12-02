@@ -1,0 +1,63 @@
+# STAR consistency-check equivalence suite.
+# One fault per line, TAB separated: <id> <section-name> <apply-command> <must-name>
+#   <apply-command> runs with $W set to the root of a throwaway work copy.
+#   <must-name> is a string the FAIL line must contain; "-" means the run must stay clean.
+# A rewrite of check_consistency.sh is behaviour-preserving when every case here
+# produces byte-identical output before and after. Faster is not the test.
+f00	(clean)	:	-
+f01	Skill directory sets	mkdir -p "$W/.qwen/skills/star-zzz"	.qwen/skills
+f02	Frontmatter name = directory name	perl -pi -e 's/^name: star-flow-status$/name: star-flow-statuss/' "$W/.cursor/skills/star-flow-status/SKILL.md"	.cursor/skills/star-flow-status/SKILL.md
+f03	File inventory parity (ignoring .agents agents/ manifests)	touch "$W/.dsh/skills/star-expt-digest/references/extra.md" "$W/.dsh/skills/star-expt-digest/references/extra_zh.md"	.dsh/skills/star-expt-digest
+f04	Slash-only guards match the conventions roster	perl -pi -e 's/^disable-model-invocation: true$//' "$W/.pi/skills/star-plan-coach/SKILL.md"	.pi/skills/star-plan-coach/SKILL.md
+# The manifest lives under .codex now; .agents/skills carries a link to it at the
+# path Codex scans, and perl -i would replace that link instead of the file.
+f04b	Slash-only guards match the conventions roster	perl -pi -e 's/allow_implicit_invocation: false/allow_implicit_invocation: true/' "$W/.codex/skills/star-plan-coach/agents/openai.yaml"	star-plan-coach
+# f04c blanks one roster row's tier, which is what a hand-edited table does:
+# that skill then runs on whichever model happened to be running, and nothing
+# but this check notices.
+f04c	Roster run tiers	perl -pi -e 's/^(\| .star-env-builder. \| )exec( \|)/${1}${2}/' "$W/docs/mds/star-workflow/research-workflow-conventions.md"	research-workflow-conventions
+f05	Bilingual twins in skill trees	touch "$W/.pi/skills/star-flow-status/references/orphan.md"	orphan.md
+# f05b brings a Chinese manifest back in all seven trees, so the inventory
+# parity check stays quiet and only the SKILL_zh.md guard can catch it; f05c
+# brings one back in a router plugin, which no skill tree covers.
+f05b	Bilingual twins in skill trees	for t in .agents .claude .cursor .dsh .kimi-code .pi .qwen; do : > "$W/$t/skills/star-flow-status/SKILL_zh.md"; done	SKILL_zh.md
+f05c	Bilingual twins in skill trees	: > "$W/.codex/plugins/star/skills/star-auto/SKILL_zh.md"	.codex/plugins/star/skills/star-auto/SKILL_zh.md
+f06	Shared-conventions reference	perl -pi -e 's{research-workflow-conventions}{research-workflow-CONV}g' "$W/.kimi-code/skills/star-code-release/SKILL.md"	.kimi-code/skills/star-code-release/SKILL.md
+f07	Invocation-token hygiene	printf '\n/star-plan-coach\n' >> "$W/.dsh/skills/star-flow-status/SKILL.md"	.dsh/skills/star-flow-status/SKILL.md
+# f08 brings a deleted Chinese workflow doc back; f08b does the same with the
+# Chinese instruction file at the repository root.
+f08	Bilingual twins in docs/mds/star-workflow	touch "$W/docs/mds/star-workflow/memory_spec.zh-CN.md"	memory_spec.zh-CN.md
+f08b	Bilingual twins in docs/mds/star-workflow	touch "$W/AGENTS.zh-CN.md"	AGENTS.zh-CN.md
+f09	Cursor rule mirrors AGENTS.md	printf 'drift\n' >> "$W/.cursor/rules/agent-instructions.mdc"	agent-instructions.mdc
+f10	Session hooks	rm -f "$W/.qwen/hooks/star_memory.sh"	star_memory.sh
+f10b	Session hooks	chmod -x "$W/.claude/hooks/star_commit_guard.sh"	star_commit_guard.sh
+f11	Heading structure (.claude / .cursor / .dsh / .kimi-code / .pi / .qwen)	perl -pi -e 's/^## Role$/## Purpose/' "$W/.qwen/skills/star-flow-status/SKILL.md"	.qwen/skills/star-flow-status/SKILL.md
+f11b	Heading structure (.claude / .cursor / .dsh / .kimi-code / .pi / .qwen)	perl -ni -e 'print unless /^#{2,4} /' "$W/.pi/skills/star-plan-coach/references/question_bank.md"	question_bank.md
+f12	Description length	perl -pi -e 's/^description: .*/"description: ".("X" x 1100)/e' "$W/.cursor/skills/star-flow-status/SKILL.md"	.cursor/skills/star-flow-status/SKILL.md
+f13	DSH description length	perl -pi -e 's/^description: .*/"description: ".("X" x 600)/e' "$W/.dsh/skills/star-flow-status/SKILL.md"	.dsh/skills/star-flow-status/SKILL.md
+# f14 drifts .pi's own copy, and that copy is a link into .agents/skills: an
+# append would land on the file every tree shares and drift none of them apart.
+# cp -p then mv gives .pi the file itself, byte for byte, before the append.
+f14	Skill script parity	s="$W/.pi/skills/star-flow-status/scripts/scan.sh"; cp -p "$s" "$s.own" && mv "$s.own" "$s" && printf '# drift\n' >> "$s"	scan.sh
+f15	Manifest section parity (.agents vs .claude)	perl -ni -e 'print unless /^## Dialogue Discipline/' "$W/.agents/skills/star-code-reviewer/SKILL.md"	.claude/skills/star-code-reviewer/SKILL.md
+# find -L, because grep's own recursion skips the links .claude carries into
+# .agents/skills and the literals live in files on both sides of that line.
+f16	Grepped literals have a producer	find -L "$W/.claude/skills" -type f -exec grep -l -- '[TBD]' {} + | xargs perl -pi -e 's/\[TBD\]/[TBDX]/g'	.claude
+f17	AGENTS.md section citations	perl -pi -e 's/^## 9\. Project Runtime$/## 9. Project Runtime Environment/' "$W/AGENTS.md"	AGENTS.md
+f18	Conventions document structure	printf '\n' >> "$W/docs/mds/star-workflow/research-workflow-skills.md"	research-workflow-skills
+f18b	Conventions document structure	perl -pi -e 's/^## 6\. Delegation$/## 6. Delegating/' "$W/docs/mds/star-workflow/research-workflow-conventions.md"	research-workflow-conventions
+f19	Skills guide coverage	perl -pi -e 's/star-expt-digest/star-expt-digestX/g' "$W/docs/mds/star-workflow/research-workflow-skills.md"	research-workflow-skills
+f20	complete definition	perl -pi -e 's{\.agents/skills/star-flow-status}{.agents/skills/star-flow-statusX}g' "$W/docs/mds/star-workflow/research-workflow-skills.md"	research-workflow-skills
+# f24 puts a harness's delegation tool back into the neutral root; f24b does the
+# same with a question tool. Both are what that root exists not to name.
+f24	Delegation vocabulary	perl -pi -e 's/dispatch a writing sub-agent/call `spawn_agent` with `agent_type: worker`/' "$W/.agents/skills/star-plan-executor/references/agent_dispatch_spec.md"	.agents/skills
+f24b	Harness tool vocabulary	perl -pi -e 's/your question tool/AskUserQuestion/' "$W/.agents/skills/star-plan-coach/SKILL.md"	.agents/skills
+f25	Harness tool vocabulary	printf '\nUse `Bash` to read the files.\n' >> "$W/.qwen/skills/star-flow-status/SKILL.md"	.qwen/skills/star-flow-status/SKILL.md
+f25b	Harness tool vocabulary	perl -pi -e 's/AskQuestion/AskUserQuestion/g' "$W/.cursor/skills/star-plan-coach/SKILL.md"	.cursor/skills/star-plan-coach
+# f26 names a file no tree ships - the shape a mistyped or renamed reference
+# path takes, identical in all seven because one source generates them. f26b is
+# the other direction: a file every tree ships and no step ever opens.
+f26	Reference paths a skill names	printf 'Recipe: `references/repo_rubrics.md`.\n' >> "$W/.claude/skills/star-code-architect/SKILL.md"	.claude/skills/star-code-architect
+f26b	Reference paths a skill names	for t in .agents .claude .cursor .dsh .kimi-code .pi .qwen; do : > "$W/$t/skills/star-code-architect/references/leftover_spec.md"; : > "$W/$t/skills/star-code-architect/references/leftover_spec_zh.md"; done	leftover_spec.md
+f21	Shared environment controls	perl -pi -e 's/STAR_LANG/REPLY_LANGUAGE/g' "$W/.claude/skills/star-flow-status/SKILL.md"	.claude/skills/star-flow-status/SKILL.md
+f21b	Shared environment controls	perl -pi -e 's/INVOLVE/QUESTION_LEVEL/g' "$W/.claude/skills/star-plan-coach/SKILL.md"	.claude/skills/star-plan-coach/SKILL.md

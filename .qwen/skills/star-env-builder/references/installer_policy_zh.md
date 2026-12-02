@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-env-builder/references/installer_policy_zh.md

@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-code-architect/assets/codearch_template.md

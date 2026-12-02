@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-code-release/assets/readme_template.md

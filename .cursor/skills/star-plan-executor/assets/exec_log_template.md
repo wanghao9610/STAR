@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-plan-executor/assets/exec_log_template.md

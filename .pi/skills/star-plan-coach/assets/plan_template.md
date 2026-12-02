@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-plan-coach/assets/plan_template.md
