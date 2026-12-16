@@ -819,7 +819,7 @@ star-expt-digest ledger                   # 把全部 model_trail 汇总成模�
 ### 主要产出
 
 ```text
-wkdrs/digests/EXPT_DIGEST_<日期>.md   # 该周期的 digest
+wkdrs/digests/EXPT_DIGEST_<日期>.md   # 周期 digest（plan 模式为 EXPT_DIGEST_<slug>_<日期>.md）
 wkdrs/digests/MODEL_LEDGER.md         # ledger 模式：模型记录表
 ```
 
@@ -888,7 +888,7 @@ star-plan-reviser 01 把这个方向收回来            # 取消丢弃
 
 ### 修订边界
 
-一次会话只修订一个目标文件（该计划的目标行有变化时，外加父计划里对应的索引行）。结构性变化——增删子计划、重画依赖图——转给 `star-plan-decomposer`；研究问题或方法级转向转给 `star-plan-coach`。绝不重排前缀、不生成版本副本、不修改 `EXEC_PLAN.md` / `EXEC_LOG.md`。
+一次会话只修订一个目标文件（该计划的目标行有变化时，外加父计划里对应的索引行）。结构性变化——增删子计划、重画依赖图——转给 `star-plan-decomposer`；研究问题或方法级转向转给 `star-plan-coach`；处理落定后可用 `star-plan-reviser <叶子> close <PF-id>` 闭环方向性发现而无需重审整个叶子。绝不重排前缀、不生成版本副本、不修改 `EXEC_PLAN.md` / `EXEC_LOG.md`。
 
 ### 丢弃一份计划
 

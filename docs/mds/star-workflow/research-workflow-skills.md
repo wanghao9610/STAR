@@ -819,7 +819,7 @@ With no argument the skill reads the newest digest's `covers.through` as the las
 ### Main output
 
 ```text
-wkdrs/digests/EXPT_DIGEST_<date>.md   # the period's digest
+wkdrs/digests/EXPT_DIGEST_<date>.md   # period digest (EXPT_DIGEST_<slug>_<date>.md in plan mode)
 wkdrs/digests/MODEL_LEDGER.md         # ledger mode: the model record file
 ```
 
@@ -888,7 +888,7 @@ Adopting nothing is a valid outcome: the review report it wrote is a deliverable
 
 ### The revision boundary
 
-One session revises one target file (plus the parent's index line when the target's objective changed). Structural changes — adding or removing sub-plans, redrawing the dependency graph — route to `star-plan-decomposer`; research-question or method pivots to `star-plan-coach`. Prefixes are never renumbered, versioned copies never created, `EXEC_PLAN.md` / `EXEC_LOG.md` never modified.
+One session revises one target file (plus the parent's index line when the target's objective changed). Structural changes — adding or removing sub-plans, redrawing the dependency graph — route to `star-plan-decomposer`; research-question or method pivots to `star-plan-coach`; once settled, `star-plan-reviser <leaf> close <PF-id>` records the finding's closure without re-auditing the whole leaf. Prefixes are never renumbered, versioned copies never created, `EXEC_PLAN.md` / `EXEC_LOG.md` never modified.
 
 ### Dropping a plan
 

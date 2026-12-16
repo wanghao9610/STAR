@@ -248,8 +248,9 @@ Four consequences worth knowing before you edit it:
   The commit guard is the one hook whose shape genuinely differs — it prints the reason on stdout and
   refuses with a non-zero exit, and the extension turns that pair into Pi's `{ block: true, reason }`.
 - **Pi discovers `.agents/skills/` too**, and on a name collision keeps whichever copy it finds first.
-  `.pi/APPEND_SYSTEM.md` is what corrects that — Pi's always-on channel, the same job
-  `.cursor/rules/skill-roots.mdc` does for Cursor. A project running only Pi can delete `.agents/`.
+  `.pi/settings.json` already excludes `!**/.agents/skills/**` from Pi's skill discovery, backed by
+  `.pi/APPEND_SYSTEM.md` (the same always-on guard `.cursor/rules/skill-roots.mdc` provides for Cursor).
+  Do not delete `.agents/`: every harness depends on `.agents/scripts/` and `.agents/commands/` at runtime.
 
 ## `.agents` is the authored neutral form
 
@@ -352,11 +353,11 @@ Catalog truncation depends on the harness and installed version. Historical meas
 
 ## What the checks catch
 
-`.github/scripts/port.sh --check` first proves that the six generated harness trees reproduce from
-`.agents/skills/`. `.github/scripts/check_consistency.sh` then checks semantic invariants, and
-`.github/scripts/check_model_routing.sh` checks installed model-routing consumers. The Node.js 24+
-offline behavior suite runs with `node --test .github/scripts/tests/*.test.mjs`. The shell suite `bash .github/scripts/check_workflow.sh` covers review validity, launch recovery, finding resolution and plan-state fixtures. CI runs all five
-entrypoints on both Ubuntu and macOS for pushes and pull requests. Repository-owned workflow tools and their regression suites use Bash and awk with the shared JSON reader in `.agents/scripts/`; the port generator continues to use Perl. They do not require a Python environment. Experiment launchers still select the research runtime from `.env`. The consistency check covers:
+`bash .github/scripts/check_all.sh` runs the five offline verification suites in parallel (`--fast` runs the quick iteration loop of port, consistency, Node tests, port-helper and launcher checks; `--with-equiv` adds `equiv_check.sh --verify-faults`). Individually: `.github/scripts/port.sh --check` proves that the six generated harness trees reproduce from
+`.agents/skills/`; `.github/scripts/check_consistency.sh` checks semantic invariants;
+`.github/scripts/check_model_routing.sh` checks installed model-routing consumers;
+`node --test .github/scripts/tests/*.test.mjs` runs the Node.js 24+ offline behavior suite; and
+`bash .github/scripts/check_workflow.sh` covers review validity, launch recovery, finding resolution and plan-state fixtures. CI runs these jobs in parallel on both Ubuntu and macOS for pushes and pull requests, along with `bash .github/scripts/equiv_check.sh --verify-faults`. Repository-owned workflow tools and their regression suites use Bash and awk with the shared JSON reader in `.agents/scripts/`; the port generator continues to use Perl. They do not require a Python environment. Experiment launchers still select the research runtime from `.env`. The consistency check covers:
 
 1. The authored root and six generated roots carry the same set of skill directories.
 2. Frontmatter `name:` matches the directory name.
@@ -366,9 +367,12 @@ entrypoints on both Ubuntu and macOS for pushes and pull requests. Repository-ow
    Devin's user-only wrappers; the shared `.agents/commands/star.md` router lists the same fifteen
    skills and † set, Check 4a pins every §10 roster row's run tier and the two forked `.claude`
    manifests stamped by `execs/configure.sh`, and Check 4b verifies that the Codex, Kimi, DSH,
-   Antigravity and Devin router packages point back to that shared source.
+   Antigravity and Devin router packages point back to that shared source, guards `.agy/skills/` and
+   `.devin/skills/` against stray directories, checks `.pi/prompts/` 15-skill parity, and validates
+   `.cursor/agents/`, `.devin/agents/`, and `.qwen/agents/` rosters and frontmatter.
 5. Every reference and asset `.md` has its `_zh.md` twin, because a Chinese run writes its documents from
    the `_zh` templates; `SKILL.md` has no Chinese edition, in any skill tree, wrapper folder or router plugin.
+   Check 5b verifies `h1`–`h4` heading-level sequence parity across all 77 bilingual pairs in `.agents/skills/`.
 6. Every `SKILL.md` references the conventions document, conventions §0–§12 remain free of concrete
    harness names and APIs (which belong in §13), and the six prose-heavy skills cite §7's human-writing contract.
 7. Invocation tokens are tree-appropriate — no prefix at all in `.agents`, `/star-*` in `.claude`,
@@ -383,6 +387,7 @@ entrypoints on both Ubuntu and macOS for pushes and pull requests. Repository-ow
     `.devin`), involve helpers/recorders (`.claude`, `.devin`) and the Kimi/DSH installers — exist,
     are executable and are registered in each harness's own config, with every guard copy emitting
     its harness's deny shape and session hooks agreeing on the index separator and 180-day aging rule.
+    Check 10b parses all ten harness and project JSON configs via `.agents/scripts/json.sh`.
 11. **Heading structure matches across all six generated trees** — `.claude`, `.cursor`, `.dsh`,
     `.kimi-code`, `.pi` and `.qwen` — with headings compared after stripping parentheticals (both
     `(...)` and `（...）`) and
@@ -397,10 +402,12 @@ entrypoints on both Ubuntu and macOS for pushes and pull requests. Repository-ow
 14. **Claude manifests carry the same `##` sections as the authored `.agents` source** — the set, not
     the sequence, since check 11 compares only generated harnesses and content had already been lost
     through that gap.
-15. **Shared scripts parse, and the strings they match byte-exactly still have a producer.** Check 13
-    compares the six copies against each other, so a break introduced into all six at once — which is
-    how these files are normally edited — passes it. This one runs `bash -n` on each copy, and holds a
-    registry of the strings a scanner matches on against the templates that must still write them.
+15. **Every unique tracked shell script parses (`bash -n`), and the strings shared scripts match byte-exactly still have a producer.**
+    Check 13 compares the skill script copies against each other, so a syntax error or drift across
+    all copies passes it. Check 15 runs `bash -n` on every unique tracked `.sh` file (hooks, `execs/*.sh`,
+    `.agents/scripts/*.sh`, installers, `.github/scripts/*.sh`, skill scripts), and holds a registry of
+    literals matched by shared scripts (including `.agents/scripts/`, `review_gate:`, `star-launch-receipt`,
+    and `finding_id`) against the templates and manifests that must still produce them.
     `【待定】` is why it exists: `star-plan-decomposer` wrote it into every Chinese sub-plan, `scan.sh`
     counted only `[TBD]`, and the "too coarse to run" rule silently never fired on a Chinese project
     from `ab4246c` to `9c25079` with CI green the whole time.
@@ -416,14 +423,16 @@ entrypoints on both Ubuntu and macOS for pushes and pull requests. Repository-ow
     section repoints every citation after it. The headings are pinned; item counts are pinned for the
     sections whose items are cited (§1, §3, §4, §5, §6, §7, §10, §11). The line-count parity is the
     "keep them line-aligned" rule below, enforced.
-18. **The skills guide and the two READMEs stay tied to the skills they describe.** Roughly 69% of that
-    guide paraphrases the fifteen `SKILL.md` files, which are authoritative and change far more often.
-    This holds the joins a script can see, across all four documents: every relative link target on
-    disk (the guide's per-section "complete definition" links included); every `conventions §n.m`
-    citation landing on a section and an item that exists; every in-page anchor still matching a
-    heading. On skill coverage the two shapes differ — the guide owes one numbered section per skill
-    and no more, the READMEs only have to name each skill, since there it is a table row. What a
-    section *says* about a skill is checked by nobody.
+18. **The skills guide, both READMEs, and the HTML landing pages stay tied to the skills they describe.**
+    Roughly 69% of the skills guide paraphrases the fifteen `SKILL.md` files, which are authoritative
+    and change far more often. This holds the joins a script can see, across all four markdown documents:
+    every relative link target on disk (the guide's per-section "complete definition" links included);
+    every `conventions §n.m` citation landing on a section and an item that exists; every in-page anchor
+    still matching a heading. On skill coverage the two shapes differ — the guide owes one numbered
+    section per skill and no more, the READMEs only have to name each skill, since there it is a table
+    row. Check 18b verifies that `docs/htmls/star.html` and `docs/htmls/star_zh.html` list all 15 skills
+    and 9 harnesses, resolve every local `./srcs/` asset through both `docs/` and `docs/htmls/`, and
+    carry no hardcoded `/STAR/` links. What a section *says* about a skill is checked by nobody.
 19. **Shared environment controls remain discoverable.** Each manifest names `.env`, `STAR_LANG`, `INVOLVE` and model routing. The checker validates their presence, not an exact paragraph or number of tool calls.
 20. *(Retired — removed from `check_consistency.sh`; slot kept so check 22–26 references stay stable.)* Context reads are task-scoped; no fixed excerpt size or mandatory opening itinerary is enforced.
 21. *(Retired — removed from `check_consistency.sh`; slot kept so check 22–26 references stay stable.)* Authorization and routing behavior is verified by offline/task-level scenarios rather than static wording checks.
@@ -474,10 +483,10 @@ Be honest with yourself about this list; it is where the real drift lives.
   15 `SKILL.md`, taking an honesty rule in `star-refs-reviewer` and the executor's non-interactive
   fallback with it (restored in `042ece5`); preventing that class of semantic omission still requires
   review.
-- **Chinese/English divergence in meaning.** Check 5 proves the `_zh.md` file exists; nothing proves it
-  says the same thing or how it is sectioned.
-- **`docs/htmls/`.** The landing page is not compared against the READMEs or the workflow guide, and
-  has drifted from both.
+- **Chinese/English divergence in meaning.** Check 5 proves the `_zh.md` file exists and Check 5b
+  verifies matching `h1`–`h4` heading-level sequences; nothing proves the Chinese prose says the same thing.
+- **`docs/htmls/` prose.** Check 18b verifies the 15 skills, 9 harnesses, local `./srcs/` asset paths,
+  and absence of hardcoded `/STAR/` links; prose parity with the READMEs remains human-reviewed.
 - **Whether a shortened description still says the important thing.** Check 12 enforces the length
   limit, but nothing checks that what was cut to fit was expendable — see the description-length
   section. Nor does anything catch a harness truncating a description that is inside the limit.
@@ -503,10 +512,10 @@ Be honest with yourself about this list; it is where the real drift lives.
 
 - Edit shared skill semantics only under `.agents/skills/`, then run
   `bash .github/scripts/port.sh --write` and `bash .github/scripts/port.sh --check`.
-- With Node.js 24 or newer, run `bash .github/scripts/check_consistency.sh`,
-  `bash .github/scripts/check_model_routing.sh`, `bash .github/scripts/check_workflow.sh` and
-  `node --test .github/scripts/tests/*.test.mjs`. They are offline checks; CI repeats them on Ubuntu
-  and macOS.
+- With Node.js 24 or newer, run `bash .github/scripts/check_all.sh --fast` during iteration and
+  `bash .github/scripts/check_all.sh` before committing (or `--with-equiv` when changing
+  `check_consistency.sh` or `equiv_faults.tsv`). They are offline checks; CI repeats all suites plus
+  `equiv_check.sh --verify-faults` in parallel on Ubuntu and macOS.
 - Editing `AGENTS.md` means editing `.cursor/rules/agent-instructions.mdc` in the same commit — check 9
   compares their bodies directly.
 - Editing a numbered section of the conventions document: do not renumber. Section 7.7 alone has 158

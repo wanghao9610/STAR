@@ -5,8 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  consistency:
+  static-checks:
     strategy:
       fail-fast: false
       matrix:
@@ -20,12 +24,32 @@ jobs:
       # First, because it names the likeliest mistake outright: a tree was edited
       # instead of .agents/skills, so it is no longer what the port rules produce.
       - name: Check the six generated skill trees against .agents/skills
-        run: bash .github/scripts/port.sh
+        run: bash .github/scripts/port.sh --check
       - name: Run consistency checks
         run: bash .github/scripts/check_consistency.sh
-      - name: Check offline model routing
-        run: bash .github/scripts/check_model_routing.sh
-      - name: Check offline workflow state and recovery
-        run: bash .github/scripts/check_workflow.sh
       - name: Run offline behavior regression tests
         run: node --test .github/scripts/tests/*.test.mjs
+      - name: Verify consistency fault table
+        run: bash .github/scripts/equiv_check.sh --verify-faults
+
+  model-routing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check offline model routing
+        run: bash .github/scripts/check_model_routing.sh
+
+  workflow:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check offline workflow state and recovery
+        run: bash .github/scripts/check_workflow.sh

@@ -16,12 +16,18 @@ f04b	Slash-only guards match the conventions roster	perl -pi -e 's/allow_implici
 # that skill then runs on whichever model happened to be running, and nothing
 # but this check notices.
 f04c	Roster run tiers	perl -pi -e 's/^(\| .star-env-builder. \| )exec( \|)/${1}${2}/' "$W/docs/mds/star-workflow/research-workflow-conventions.md"	research-workflow-conventions
+# Check 4b: router packages, stray dirs (.agy/skills), named-agent frontmatter, and .pi/prompts parity.
+f04d	Harness-owned STAR router packages	mkdir -p "$W/.agy/skills/star-stray"	.agy/skills
+f04e	Harness-owned STAR router packages	perl -pi -e 's/^model: inherit$//' "$W/.cursor/agents/star-read.md"	.cursor/agents/star-read.md
+f04f	Harness-owned STAR router packages	rm -f "$W/.pi/prompts/star-flow-status.md"	.pi/prompts/star-flow-status.md
 f05	Bilingual twins in skill trees	touch "$W/.pi/skills/star-flow-status/references/orphan.md"	orphan.md
 # f05b brings a Chinese manifest back in all seven trees, so the inventory
 # parity check stays quiet and only the SKILL_zh.md guard can catch it; f05c
 # brings one back in a router plugin, which no skill tree covers.
 f05b	Bilingual twins in skill trees	for t in .agents .claude .cursor .dsh .kimi-code .pi .qwen; do : > "$W/$t/skills/star-flow-status/SKILL_zh.md"; done	SKILL_zh.md
 f05c	Bilingual twins in skill trees	: > "$W/.codex/plugins/star/skills/star-auto/SKILL_zh.md"	.codex/plugins/star/skills/star-auto/SKILL_zh.md
+# Check 5b: EN/ZH heading-level sequence parity in .agents/skills.
+f05d	EN/ZH heading-level parity in .agents/skills	printf '\n### Extra Heading\n' >> "$W/.agents/skills/star-flow-status/references/status_spec_zh.md"	status_spec_zh.md
 f06	Shared-conventions reference	perl -pi -e 's{research-workflow-conventions}{research-workflow-CONV}g' "$W/.kimi-code/skills/star-code-release/SKILL.md"	.kimi-code/skills/star-code-release/SKILL.md
 f07	Invocation-token hygiene	printf '\n/star-plan-coach\n' >> "$W/.dsh/skills/star-flow-status/SKILL.md"	.dsh/skills/star-flow-status/SKILL.md
 # f08 brings a deleted Chinese workflow doc back; f08b does the same with the
@@ -31,6 +37,8 @@ f08b	Bilingual twins in docs/mds/star-workflow	touch "$W/AGENTS.zh-CN.md"	AGENTS
 f09	Cursor rule mirrors AGENTS.md	printf 'drift\n' >> "$W/.cursor/rules/agent-instructions.mdc"	agent-instructions.mdc
 f10	Session hooks	rm -f "$W/.qwen/hooks/star_memory.sh"	star_memory.sh
 f10b	Session hooks	chmod -x "$W/.claude/hooks/star_commit_guard.sh"	star_commit_guard.sh
+# Check 10b: JSON config syntax check across all hook/project JSON configs.
+f10c	Config JSON syntax	printf '{invalid json\n' > "$W/.qwen/settings.json"	.qwen/settings.json
 f11	Heading structure (.claude / .cursor / .dsh / .kimi-code / .pi / .qwen)	perl -pi -e 's/^## Role$/## Purpose/' "$W/.qwen/skills/star-flow-status/SKILL.md"	.qwen/skills/star-flow-status/SKILL.md
 f11b	Heading structure (.claude / .cursor / .dsh / .kimi-code / .pi / .qwen)	perl -ni -e 'print unless /^#{2,4} /' "$W/.pi/skills/star-plan-coach/references/question_bank.md"	question_bank.md
 f12	Description length	perl -pi -e 's/^description: .*/"description: ".("X" x 1100)/e' "$W/.cursor/skills/star-flow-status/SKILL.md"	.cursor/skills/star-flow-status/SKILL.md
@@ -40,12 +48,16 @@ f13	DSH description length	perl -pi -e 's/^description: .*/"description: ".("X" 
 # cp -p then mv gives .pi the file itself, byte for byte, before the append.
 f14	Skill script parity	s="$W/.pi/skills/star-flow-status/scripts/scan.sh"; cp -p "$s" "$s.own" && mv "$s.own" "$s" && printf '# drift\n' >> "$s"	scan.sh
 f15	Manifest section parity (.agents vs .claude)	perl -ni -e 'print unless /^## Dialogue Discipline/' "$W/.agents/skills/star-code-reviewer/SKILL.md"	.claude/skills/star-code-reviewer/SKILL.md
+# Check 15 global bash -n syntax check on tracked .sh files outside skill trees.
+f15b	Grepped literals have a producer	printf '\nif then fi\n' >> "$W/execs/run.sh"	execs/run.sh
 # find -L, because grep's own recursion skips the links .claude carries into
 # .agents/skills and the literals live in files on both sides of that line.
 f16	Grepped literals have a producer	find -L "$W/.claude/skills" -type f -exec grep -l -- '[TBD]' {} + | xargs perl -pi -e 's/\[TBD\]/[TBDX]/g'	.claude
 f17	AGENTS.md section citations	perl -pi -e 's/^## 9\. Project Runtime$/## 9. Project Runtime Environment/' "$W/AGENTS.md"	AGENTS.md
 f18	Conventions document structure	printf '\n' >> "$W/docs/mds/star-workflow/research-workflow-skills.md"	research-workflow-skills
 f18b	Conventions document structure	perl -pi -e 's/^## 6\. Delegation$/## 6. Delegating/' "$W/docs/mds/star-workflow/research-workflow-conventions.md"	research-workflow-conventions
+# Check 18b: landing page hardcoded /STAR/ link guard.
+f18c	Landing pages (docs/htmls/star*.html)	perl -pi -e 's{\./index_zh\.html}{/STAR/index_zh.html}g' "$W/docs/htmls/star.html"	docs/htmls/star.html
 f19	Skills guide coverage	perl -pi -e 's/star-expt-digest/star-expt-digestX/g' "$W/docs/mds/star-workflow/research-workflow-skills.md"	research-workflow-skills
 f20	complete definition	perl -pi -e 's{\.agents/skills/star-flow-status}{.agents/skills/star-flow-statusX}g' "$W/docs/mds/star-workflow/research-workflow-skills.md"	research-workflow-skills
 # f24 puts a harness's delegation tool back into the neutral root; f24b does the
@@ -61,3 +73,7 @@ f26	Reference paths a skill names	printf 'Recipe: `references/repo_rubrics.md`.\
 f26b	Reference paths a skill names	for t in .agents .claude .cursor .dsh .kimi-code .pi .qwen; do : > "$W/$t/skills/star-code-architect/references/leftover_spec.md"; : > "$W/$t/skills/star-code-architect/references/leftover_spec_zh.md"; done	leftover_spec.md
 f21	Shared environment controls	perl -pi -e 's/STAR_LANG/REPLY_LANGUAGE/g' "$W/.claude/skills/star-flow-status/SKILL.md"	.claude/skills/star-flow-status/SKILL.md
 f21b	Shared environment controls	perl -pi -e 's/INVOLVE/QUESTION_LEVEL/g' "$W/.claude/skills/star-plan-coach/SKILL.md"	.claude/skills/star-plan-coach/SKILL.md
+# Check 25: Tier line mismatches the §10 roster.
+f27	Tier line	perl -pi -e 's/^\*\*Tier:\*\* READ/**Tier:** PLAN/' "$W/.claude/skills/star-flow-status/SKILL.md"	.claude/skills/star-flow-status/SKILL.md
+# Check 26: upstream memory store tracks a file beyond .gitkeep.
+f28	Upstream memory store ships as its template	printf 'leak\n' > "$W/.star/memory/leaked.md" && git -C "$W" add .star/memory/leaked.md	leaked.md
