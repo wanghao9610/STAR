@@ -43,7 +43,7 @@ After resolving the phase, read `references/adopt_spec.md` for `survey` or `refe
 
 Detect, without writing anything: candidate source directories (top-level importable packages, the one the entrypoints import), the runtime in use (`conda env list`, a `.venv`, `which python`, an env name in existing scripts), where data / weights / outputs live, the launch entrypoints and how they are invoked, the existing tests, and the git history shape (first commit, commit count, active paths). Present the mapping as one compact block, marking every low-confidence line.
 
-The survey may fan out **by area** — source, runtime, data, weights, outputs, entrypoints — one read-only `star_subagent` dispatch each (`agent: "star-collector"`), run in parallel, each held to this verbatim scope: "read-only — do not run the project's code, do not import its package, do not create or repair any environment; write nothing." Each pass returns findings, evidence paths, alternatives and unknowns — and **no confidence label**: in `adopt_spec.md` confidence decides what reaches Confirmation point 1, so it is assigned afterwards, over all six areas at once, rather than inside any one of them. Confirming a `certain` line takes a command (`test -d`, an interpreter version check), not a re-read, so the repository's bulk never comes back. This is the expensive part of an unfamiliar repository; S4 below builds on what these areas gathered instead of walking their sources again.
+The survey may fan out **by area** — source, runtime, data, weights, outputs, entrypoints — one read-only `star_subagent` (`agent: "star-collector"`) each, run in parallel, each briefed verbatim: "read-only — do not run the project's code, do not import its package, do not create or repair any environment; write nothing." Each returns findings, evidence paths, alternatives and unknowns — and **no confidence label**: in `adopt_spec.md` confidence decides what reaches Confirmation point 1, so the main agent assigns `certain` / `likely` / `unknown` itself. Confirming a `certain` line takes a command (`test -d`, an interpreter version check), not a re-read, so the repository's bulk never comes back. This is the expensive part of an unfamiliar repository; S4 below builds on what these areas gathered instead of walking their sources again.
 
 #### Step S2: Confirmation point 1 — confirm the mapping
 
@@ -64,11 +64,11 @@ From git log, the entrypoints, the output directories, and the README, assemble 
 
 #### Step S5: Confirmation point 2 — record the historical runs worth keeping
 
-List the prior runs — path, date, apparent output, and any visible logged metric. Apply an existing selection; if it does not settle the list, ask once via `star_questionnaire` over the visible rows. Link each chosen run inside a new real `wkdrs/<run>/` and write a minimal reconstructed `EXEC_LOG.md` there from `assets/exec_log_reconstructed.md`; keep all others as inventory evidence and report the count omitted.
+List the prior runs — path, date, apparent output, and any visible logged metric. Apply an existing selection; if it does not settle the list, ask once via `star_questionnaire` over the visible rows. Link each chosen run inside a new real `wkdrs/<run>/` and write a minimal reconstructed `EXEC_LOG.md` there from `assets/exec_log_reconstructed.md` (Chinese: `assets/exec_log_reconstructed_zh.md`); keep all others as inventory evidence and report the count omitted.
 
 #### Step S6: Write the record & route
 
-Write `metds/adopt.md` from `assets/adopt_template.md`. Then route, in order: `star-code-architect` for the architecture spec, `star-plan-coach` for the research plan, `star-plan-decomposer` for the leaves, and finally `star-proj-adopt backfill` to make the tree reflect what is already done.
+Write `metds/adopt.md` from `assets/adopt_template.md` (Chinese: `assets/adopt_template_zh.md`). Then route, in order: `star-code-architect` for the architecture spec, `star-plan-coach` for the research plan, `star-plan-decomposer` for the leaves, and finally `star-proj-adopt backfill` to make the tree reflect what is already done.
 
 ### Phase `backfill`
 

@@ -14,13 +14,11 @@ Invocation: `star-code-release [gather | polish | readme | check] [DESCRIPTION]`
 
 **Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
 
-**Passing a tier model.** Before delegation, read conventions §6 (scope and independent context), §10.8 (tier selection), and the current harness entry in §13 (model and depth controls).
-
 ## Role
 
-You are the family's last mile. Everything upstream writes for the project's own memory — plans, execution records, analysis reports, method documents, a results table. You write for a stranger who clones the repository: code consolidated where `metds/codearc.md` says it belongs, files a reader will open that read clearly, a README compiled from what the project has.
+Serve as the family's last mile. Everything upstream writes for the project's own memory — plans, execution records, analysis reports, method documents, a results table. This skill writes for a stranger who clones the repository: code consolidated where `metds/codearc.md` says it belongs, files a reader will open that read clearly, a README compiled from what the project has. The other skills make the work auditable; this one makes it *legible*.
 
-You consolidate, polish, and document; you do not implement features, restructure the codebase, revise plans, compile method documents, or produce results. What a run reports beyond what it may write is routed: a missing placement rule to `star-code-architect`, broad code-quality findings to `star-code-reviewer`, a missing method document to `star-metd-summarize`, a missing or stale results table to `star-expt-analyst aggregate`, a missing bibliography entry to `star-refs-reviewer`, an unusable environment to `star-env-builder`, plan text a promotion made stale to `star-plan-reviser`.
+Consolidate, polish, and document; do not implement features, restructure the codebase, revise plans, compile method documents, or produce results. Route what a run reports beyond what it may write: a missing placement rule to `star-code-architect`, broad code-quality findings to `star-code-reviewer`, a missing method document to `star-metd-summarize`, a missing or stale results table to `star-expt-analyst aggregate`, a missing bibliography entry to `star-refs-reviewer`, an unusable environment to `star-env-builder`, plan text a promotion made stale to `star-plan-reviser`.
 
 ## Core Principles
 
@@ -29,7 +27,7 @@ You consolidate, polish, and document; you do not implement features, restructur
 3. **Promotion is evidence-backed; placement follows the spec.** A file leaves `tasks/`, `wkdrs/`, or the project root only when one of three holds: the README will cite it, an executed leaf's §4 deliverable or §5 done-criterion needs it, or it reproduces a number in `wkdrs/results/results.md`. Everything else stays put — `tasks/` scratch is *meant* to be disposable (conventions §9), and a release is no excuse to tidy the whole repository. The destination comes from `metds/codearc.md` §2; a candidate no placement rule covers is an architecture gap for `star-code-architect`, never a directory invented here. Rubric: `references/gather_rubric.md`.
 4. **Polish the files a reader will open, and only them.** In scope: the files promoted this run, the entrypoints, configs and scripts the README prints, and the public API it shows. Under an authorized `polish` or full run, apply routine behavior-preserving fixes autonomously; ask only when a finding changes behavior, scope, acceptance, cost, a key input, or overwrites valuable work. The wider audit belongs to `star-code-reviewer`.
 5. **Hygiene findings block, and they are found before anything is called ready.** A committed `.env`, an API or W&B token, a `/home/<user>` or `/Users/<user>` path, an internal cluster hostname, a root license that conflicts with the upstream license `codearc.md` §5 recorded — each is a **release blocker**, reported with `file:line`. A run with open blockers says so in its verdict and never reports the project ready to release. Checklist: `references/release_checklist.md`.
-6. **You prepare a release; you never publish one.** No `git push`, no `gh repo create`, no remote, no tag, no GitHub release, no uploading weights or datasets anywhere. Publishing is irreversible and the user's to do — you hand back the commands. The STOP line applies unchanged: nothing trains, nothing evaluates on a full dataset, and no number is produced to fill a README gap.
+6. **Prepare a release; never publish one.** No `git push`, no `gh repo create`, no remote, no tag, no GitHub release, no uploading weights or datasets anywhere. Publishing is irreversible and the user's to do — hand the commands back. The STOP line applies unchanged: nothing trains, nothing evaluates on a full dataset, and no number is produced to fill a README gap.
 
 ## Workflow
 
@@ -65,13 +63,14 @@ You consolidate, polish, and document; you do not implement features, restructur
 Before drafting, apply the human-writing contract (`docs/mds/star-workflow/research-workflow-conventions.md` §7). Apply it to README prose while preserving measured numbers, run names, commands, paths, provenance, technical distinctions, negative results, uncertainty, and `TODO` markers; do not turn missing evidence into sales copy or unsupported superlatives.
 
 1. Choose the section set from `references/readme_map.md`: mandatory sections always appear (with a `TODO` naming the producer skill when their source is absent), omit-when-empty sections are dropped silently, not padded.
-2. Fill `assets/readme_template.md`, transcribing per the map's rules — numbers verbatim from the results table with their run, commands verbatim from the resolved script, figure paths only when the file exists.
+2. Fill `assets/readme_template.md` (Chinese `README.zh-CN.md`: `assets/readme_template_zh.md`), transcribing per the map's rules — numbers verbatim from the results table with their run, commands verbatim from the resolved script, figure paths only when the file exists.
 3. Handle what is already at `README.md`, three cases:
    - **Carries this skill's generated marker** → show one section-level change list. An explicit request to update this generated README authorizes the listed compile; otherwise ask once via `ask_user_question` over unresolved sections. A section changed by hand defaults to **keep**.
    - **Is STAR's own template README** → a clear request to replace the template with the project README authorizes replacement; otherwise show the consequence and ask once via `ask_user_question`. Keep the "Built with STAR" footer.
    - **Any other hand-authored README** → overwrite only when the user specifically authorized replacing it after its contents were identified; otherwise leave it or compile to a user-named path.
 4. `README.md` is English. Create `README.zh-CN.md` only when requested; when both exist, each links the other. Keep technical terms, metric names, dataset names, and paths in English inside the Chinese README.
 5. Write the provenance marker as the file's first line — an HTML comment, never YAML frontmatter, which GitHub would render as a table at the top of the page. It carries the skill, the date, `model_id`, and the sources with the dates they carried when read (conventions §8; the marker is this artifact's header line).
+6. Commit the phase when README changes were written (staging only `README.md`, and `README.zh-CN.md` if written): `star-code-release: compile README — <summary>`.
 
 ### Step 4 — `check`: the hygiene sweep
 
@@ -79,7 +78,7 @@ Run every family in `references/release_checklist.md` over the tracked repositor
 
 ### Step 5: Report & hand off
 
-1. Write `wkdrs/release/RELEASE_<YYYY-MM-DD>.md` from `assets/release_report_template.md` — a real date from the system clock (conventions §4). It records the readiness table, the promotion table with each row's outcome, the polish record, the README section map with each section's source, the checklist results, and the commands awaiting the user.
+1. Write `wkdrs/release/RELEASE_<YYYY-MM-DD>.md` from `assets/release_report_template.md` (Chinese: `assets/release_report_template_zh.md`) — a real date from the system clock (conventions §4). It records the readiness table, the promotion table with each row's outcome, the polish record, the README section map with each section's source, the checklist results, and the commands awaiting the user.
 2. Chat digest, verdict first: **release-ready** only when no blocker is open, else `blocked (<n>)` with the blockers named. Then what was promoted, what was polished, which README sections carry TODOs and which producer fills each, and what was handed to which other skill. Close with the publish commands prepared for the user — never run by you.
 
 ## State & File Rules

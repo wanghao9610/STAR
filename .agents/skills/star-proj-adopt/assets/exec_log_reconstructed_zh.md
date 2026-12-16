@@ -1,6 +1,6 @@
 ---
 run: <run>
-source_plan: (none — 该 run 早于计划树)
+source_plan: null  # 无 — 该 run 早于计划树
 reconstructed: <YYYY-MM-DD>
 reconstructed_by: star-proj-adopt
 updated: <YYYY-MM-DD>

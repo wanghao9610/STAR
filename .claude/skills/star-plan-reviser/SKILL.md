@@ -16,12 +16,17 @@ allowed-tools:
   - Bash(git status:*)
   - Bash(git log:*)
   - Bash(git diff:*)
+  - Bash(git worktree list:*)
   - Bash(git add:*)
   - Bash(git commit:*)
   - Bash(bash .claude/skills/star-plan-reviser/scripts/scan.sh)
   - Bash(bash .claude/skills/star-plan-reviser/scripts/scan.sh:*)
   - Bash(bash ${CLAUDE_SKILL_DIR}/scripts/scan.sh)
   - Bash(bash ${CLAUDE_SKILL_DIR}/scripts/scan.sh:*)
+  - Bash(bash .agents/skills/star-flow-status/scripts/validate.sh:*)
+  - Bash(bash .claude/skills/star-flow-status/scripts/validate.sh:*)
+  - Bash(bash .agents/skills/star-flow-status/scripts/findings.sh:*)
+  - Bash(bash .claude/skills/star-flow-status/scripts/findings.sh:*)
   - Edit(metds/plans/**)
   - Edit(wkdrs/**)
   - Write(wkdrs/**)
@@ -33,7 +38,7 @@ description: >-
 
 # Research Plan Reviser
 
-Invocation: `star-plan-reviser PLAN_NAME [DESCRIPTION]`. Resolve the plan first. Natural language that clearly gives up or revives the direction selects a drop or a revival and supplies its reason; otherwise run the evidence review. It may also approve named revision items. A request to review, audit, or read the report without changes stops after the report and does not enter revision Q&A. With no settled target, list candidates and ask.
+Invocation: `star-plan-reviser PLAN_NAME [close <PF-id> | DESCRIPTION]`. Resolve the plan first. `close <PF-id>` enters the lightweight plan-level finding closure path below. Natural language that clearly gives up or revives the direction selects a drop or a revival and supplies its reason; otherwise run the evidence review. It may also approve named revision items. A request to review, audit, or read the report without changes stops after the report and does not enter revision Q&A. With no settled target, list candidates and ask.
 
 **Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
 
@@ -45,7 +50,7 @@ After resolving the target and the drop, revival, or review path, run `scripts/s
 
 Take **one plan node**, audit its intent against execution evidence, and revise the plan in place only for changes the user has already directed or accepts from the visible candidate list. `star-flow-status` is the shallow whole-tree view; this skill is the deep single-plan audit.
 
-You revise text; you do not re-run experiments, re-decompose subtrees, or re-derive strategy from scratch.
+Revise text; do not re-run experiments, re-decompose subtrees, or re-derive strategy from scratch.
 
 ## Core Principles
 
@@ -54,7 +59,7 @@ You revise text; you do not re-run experiments, re-decompose subtrees, or re-der
 3. **The user owns every change.** Findings become numbered revision candidates. Apply any named changes already authorized; put the rest on the page and ask once via AskUserQuestion under conventions §7.13. Every write must trace to an explicit directive or a candidate accepted from that visible list.
 4. **Revise in place, leave a trail.** Approved edits go into the original `<prefix>_<slug>_plan.md`; never fork `_v2` copies (a duplicate prefix breaks the tree status/decomposer/executor parse). Each session appends one `## Revision History` entry (date, per-change one-liners with evidence, report path) and bumps `updated`; older versions live in git.
 5. **Stay inside the family's write discipline.** Never renumber prefixes; never touch `EXEC_PLAN.md` / `EXEC_LOG.md` (the executor's); structural re-shaping (add/remove sub-plans, redraw the dependency graph) routes to `star-plan-decomposer`, research-question or method pivots to `star-plan-coach` — while the target's outline lines, units not yet expanded into files (conventions §0), are text and stay local candidates. Boundaries: `references/revision_rules.md`.
-6. **Knock-on effects.** A revision can invalidate work built on the old text. Point out reverse `depends_on` edges and derived children *before* asking for changes (report §6); sync the parent's `## Sub-plans` one-liner when the objective line changes; let the bumped `updated` show staleness in `star-flow-status`.
+6. **Knock-on effects.** A revision can invalidate work built on the old text. Point out reverse `depends_on` edges and derived children *before* asking for changes (report §6); sync the parent's `## Sub-plans` one-liner when the objective line changes; the bumped `updated` lets `star-flow-status` show staleness downstream.
 
 ## Workflow
 
@@ -65,6 +70,7 @@ You revise text; you do not re-run experiments, re-decompose subtrees, or re-der
 1. Match `PLAN_NAME` by slug, numeric prefix, or full filename against the scan digest, then read the resolved plan in full.
 2. If the target is absent or ambiguous, list concise candidates (prefix + slug + one-line state) and ask one direct question via AskUserQuestion — prefer nodes with execution evidence (`exec_runs` non-empty) or known drift.
 3. Classify the node: **leaf** (audit its own run) vs **root/internal** (audit strategy sections + a summary of the children) — this sets Step 1's evidence set.
+4. **Worktree discovery**: check `git worktree list --porcelain` (and the run's `EXEC_LOG.md` `worktree:`/`branch:` fields) to resolve `<run_root>` — `$PWD` on the active checkout, or the live worktree housing the target leaf's run. Read run evidence and write `REVIEW_<date>.md` inside `<run_root>`, passing `--root "<run_root>"` to `validate.sh` and `findings.sh`. If the run lives only on an unmerged execution branch with no live checkout or worktree, note it and route branch checkout to `star-plan-executor <leaf>` before auditing branch-only artifacts (this skill never switches branches; conventions §1.3).
 
 ### Step 1: Scope the evidence
 
@@ -72,13 +78,13 @@ You revise text; you do not re-run experiments, re-decompose subtrees, or re-der
 - **Root/internal**: children frontmatter (`status`, `exec_status`, `updated`, `depends_on`) from the digest, executed descendants' logs (notably **Plan-level finding** notes and kill-criteria hits), plus this node's own §1–§6 assumptions.
 - State plainly what evidence exists. If nothing was executed anywhere, say the review is **document-only**: completion cannot be scored; the report's intent / divergence / candidate sections still apply, informed by what the user knows that the plan does not.
 
-### Step 2: Collect evidence (read-only subagents)
+### Step 2: Collect evidence (read-only)
 
 **Small evidence set** — one run, ≤ ~5 steps, ≤ ~3 deliverable paths, no code modules named in §2–§3 — is usually simplest read in the main agent itself: `EXEC_PLAN.md`, `EXEC_LOG.md`, and a stat per deliverable. Three collectors at that size is the case conventions §6.1 rules out.
 
 Larger than that: dispatch parallel read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty) per the collector formats in `references/review_spec.md` — typically a **log reader** (step statuses, claimed checks, "Awaiting user" commands, plan-level findings), an **artifact inspector** (each §4 deliverable: exists / size / mtime / cheap sanity), and, when §2–§3 name code, a **code inspector** (are the promised modules present and consistent with what the log claims changed?).
 
-Cross-check disagreements in the main agent — log says `done` but the artifact is missing → the claim is **unverifiable**, not met. Re-run pivotal cheap checks yourself; never anything heavy.
+Cross-check disagreements — log says `done` but the artifact is missing → the claim is **unverifiable**, not met. Re-run pivotal cheap checks; never anything heavy.
 
 A collector's `suspect` or `inconsistent` is a lead, not a finding. Before it becomes a numbered revision candidate, the main agent opens the cited path itself and confirms the finding still holds (conventions §6.6); the candidate then carries that `path[:line]` as its evidence. What does not hold up is dropped, or demoted to a §5 note that changes nothing.
 
@@ -116,7 +122,7 @@ After the last edit:
 ### Step 6: Consistency pass
 
 - If the plan's title or one-line objective changed, update the parent's matching `## Sub-plans` line. Outside the target file, this line and a drop's writes (`references/drop_rules.md`: the parent marker, the root plan's dead-end line with its one-line Revision History entry and `updated` bump, the move) are the only edits allowed.
-- Re-check that `children:` entries and `depends_on` prefixes still resolve; **flag** dangling references for `star-plan-decomposer` — do not repair silently. (Editing the target's own `depends_on` list is allowed as an approved candidate; redrawing edges across siblings is not.)
+- Run `bash .agents/skills/star-flow-status/scripts/validate.sh --root "<run_root>" --json` (falling back to manual inspection if shell tools are unavailable) to deterministically verify `children:`, `depends_on`, cycles, and parent `## Sub-plans` consistency; **flag** dangling references or unknowns for `star-plan-decomposer` — do not repair silently. (Editing the target's own `depends_on` list is allowed as an approved candidate; redrawing edges across siblings is not.)
 - If the target is a parent and the revision touched content its children were derived from, name the affected children and recommend re-decomposition.
 
 ### Step 7: Report & handoff
@@ -126,6 +132,15 @@ Before reporting, reconcile the report’s finding-resolution rows with the actu
 ### Dropping a plan, and taking one back
 
 This path replaces Steps 1–6 with five steps of its own — read what the drop takes with it, ask once, write the drop's places, move the subtree's files aside, report — and its rules, including where `dropped:` is written, where the files go, and what inheritance does to the descendants, are in `references/drop_rules.md`, read where the run is a drop or a revival and not before. A review run reads it only once this skill's Step 4 adopts a drop candidate, for that file's step 4 (the move) and its Rolled up row.
+
+### Closing a plan-level finding
+
+When invoked as `star-plan-reviser <leaf> close <PF-id>` (after `star-plan-coach` or `star-plan-decomposer` addressed the finding, or an explicit no-action/rejection decision was recorded), skip Steps 1–2 full collection and Steps 4–6 revision Q&A (`references/revision_rules.md` §"Closing a plan-level finding"):
+
+1. Open the leaf's current `EXEC_LOG.md` (under `<run_root>`) and confirm `<PF-id>` exists verbatim, noting its `source_log` path and claim.
+2. Verify inspectable supporting evidence — the revised plan section or `## Revision History` entry, commit hash, or explicit user no-action decision with its authority and reason. Without inspectable evidence, keep `deferred` and report what is missing.
+3. Append or update the `<PF-id>` row in the run's `wkdrs/<run>/REVIEW_<YYYY-MM-DD>.md` (or `wkdrs/reviews/<prefix>_<slug>_<YYYY-MM-DD>.md` when no run dir exists; create a concise report from `assets/review_report_template.md` / `assets/review_report_template_zh.md` if none exists today) with `finding_id`, `source_log`, `disposition: resolved`, `decision`, and `evidence`. Never edit `EXEC_LOG.md`.
+4. Run `bash .agents/skills/star-flow-status/scripts/findings.sh --root "<run_root>" --log <source_log> --report <review-report>` to verify `<PF-id>` now reports `resolved`, then report the closure and report path.
 
 ## State & File Rules
 

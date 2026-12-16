@@ -48,7 +48,8 @@ Read and interpret; do not execute steps, fix code, revise plans, or flip plan s
    - No argument → list every `wkdrs/*/EXEC_LOG.md` with its run name, source plan, and log `status`, and ask one direct question about which to analyze.
    - Nothing matches → list the nearest plan and run candidates and ask one direct question.
 3. **Nothing to analyze is a valid answer.** If the plan has no `exec_runs`, or the run directory is missing or holds no artifacts, say so and stop — route to `star-plan-executor <slug>`. Never analyze a run that was never executed.
-4. **Detect sibling runs**: other `wkdrs/` directories whose name shares this run's `<prefix>_<slug>` stem (`..._v2`, a date suffix). List them; they feed the lightweight comparison at Step 5.
+4. **Worktree discovery**: check `git worktree list --porcelain` (and `EXEC_LOG.md`'s `worktree:`/`branch:` fields) to resolve `<run_root>` — `$PWD` on the active checkout, or the live worktree housing the target run. Read run artifacts under `<run_root>` and pass `--root "<run_root>"` to `source_state.sh`. If the run exists only on an unmerged execution branch with no live checkout or worktree, stop and route to `star-plan-executor <leaf>` (this skill never switches branches; conventions §1.3).
+5. **Detect sibling runs**: other `wkdrs/` directories whose name shares this run's `<prefix>_<slug>` stem (`..._v2`, a date suffix). List them; they feed the lightweight comparison at Step 5.
 
 ### Step 1: Load the expectations
 
@@ -87,9 +88,9 @@ Merge and drop duplicates. For every number that will appear in the report, and 
 
 ### Step 6: Persist the report
 
-Fill `assets/expt_analysis_template.md` (Chinese: `assets/expt_analysis_template_zh.md`; the report follows the plan's frontmatter `language`, else the language resolved under conventions §7.6): scope & evidence base, verdict, done-criteria scorecard, artifacts & completion, log health, metrics & comparison (with the figures), interpretation, recommendations & routing. Write to `wkdrs/<run>/EXPT_ANALYSIS_<YYYY-MM-DD>.md`. Real dates only; a second analysis of the same run on the same day overwrites, on a later day writes its own file.
-
-The **run verdict** is one of `met` / `partially met` / `not met` / `inconclusive` (evidence missing — e.g. STOP-line commands never run) / `invalid` (results exist but are untrustworthy — leakage, a crashed run marked done, a metric from the wrong split). Pick the honest one; `inconclusive` and `invalid` are real answers, not failures to reach a verdict.
+1. Fill `assets/expt_analysis_template.md` (Chinese: `assets/expt_analysis_template_zh.md`; the report follows the plan's frontmatter `language`, else the language resolved under conventions §7.6): scope & evidence base, verdict, done-criteria scorecard, artifacts & completion, log health, metrics & comparison (with the figures), interpretation, recommendations & routing. Write to `wkdrs/<run>/EXPT_ANALYSIS_<YYYY-MM-DD>.md` (under `<run_root>`). Real dates only; a second analysis of the same run on the same day overwrites, on a later day writes its own file.
+2. The **run verdict** is one of `met` / `partially met` / `not met` / `inconclusive` (evidence missing — e.g. STOP-line commands never run) / `invalid` (results exist but are untrustworthy — leakage, a crashed run marked done, a metric from the wrong split). Pick the honest one; `inconclusive` and `invalid` are real answers, not failures to reach a verdict.
+3. **Record the source binding** after the final report and provenance write: run `bash .agents/skills/star-flow-status/scripts/source_state.sh --root "<run_root>" record wkdrs/<run>/EXPT_ANALYSIS_<YYYY-MM-DD>.md --kind analysis --plan <leaf-plan> [--plan <ancestor-plan>...] --input <EXEC_PLAN-and-verified-evidence>...` binding the leaf, relevant ancestor plans, `EXEC_PLAN.md`, and the raw evidence/configuration actually verified (conventions §8). Never record a binding over unverified sources.
 
 ### Step 7: Digest & routing
 

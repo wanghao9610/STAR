@@ -58,6 +58,14 @@ star-plan-reviser 允许改什么、改动如何记录、什么必须转交别�
 
 一次丢弃写什么、绝不动什么、以及怎么走回来，都在 `drop_rules_zh.md`，本次运行是丢弃或恢复、或评审采纳了一条丢弃候选时才读，之前不读。
 
+## 结案计划级发现（`close <PF-id>`）
+
+当转交给 `star-plan-coach` 或 `star-plan-decomposer` 的 `<run>:PF<n>` 发现已处理完成——或用户已明确驳回/决定不采取行动——可运行 `star-plan-reviser <叶子> close <PF-id>` 轻量结案，无需重跑完整证据审计：
+
+- 在对应的 `EXEC_LOG.md`（`source_log`）中核实 `<PF-id>`，并确认可检查的支撑证据（已更新的计划文件/章节、提交哈希，或带授权与理由的明确不作为决定）。
+- 在该 run 的 `REVIEW_<YYYY-MM-DD>.md`（无 run 目录时写 `wkdrs/reviews/<prefix>_<slug>_<YYYY-MM-DD>.md`）中写入或更新对应处理行（`finding_id`、`source_log`、`disposition: resolved`、`decision`、`evidence`）。
+- 绝不编辑 `EXEC_LOG.md`；用 `findings.sh` 验证该行已结案。缺少可检查证据的项保持 `deferred`。
+
 ## 章节状态翻转
 
 - 引入 `[TBD]` / `【待定】` 的编辑 → 该节翻为 `in_progress`。

@@ -1,6 +1,6 @@
 ---
 run: <run>
-source_plan: (none — this run predates the plan tree)
+source_plan: null  # none — this run predates the plan tree
 reconstructed: <YYYY-MM-DD>
 reconstructed_by: star-proj-adopt
 updated: <YYYY-MM-DD>

@@ -1,9 +1,17 @@
 # DSH: skills are /skill:<name>; tool names are lowercase (read, bash, subagent, ask_user_question);
-# no per-subagent model hint; plan-mode tools are snake_case.
+# no per-subagent type or model hint; plan-mode tools are snake_case.
 AskUserQuestion	ask_user_question
 `Agent`	`subagent`
 \bBash\b	bash
 `Read`	`read`
+, `model:` the (?:READ|EXEC|PLAN) tier value read from `.env`, omitted when that key is empty	
+、`model:` 取从 `.env` 读到的 (?:READ|EXEC|PLAN) 档值，该键为空时不带这个参数	
+; `model:` the EXEC tier value read from `.env`, the READ tier value for that read-only case, omitted when the key is empty	
+, `model:` the (?:READ|EXEC|PLAN) tier value, omitted when empty	
+`subagent` subagents \(`subagent_type: (?:Explore|general-purpose)`\)	`subagent` calls
+`subagent` subagent \(`subagent_type: (?:Explore|general-purpose)`\)	`subagent`
+`subagent` subagent（`subagent_type: (?:Explore|general-purpose)`）	`subagent`
+`subagent` collectors \(`subagent_type: Explore`\)	`subagent` collectors with no type or model parameter
 multiSelect	multi_select
 `ExitPlanMode`	`exit_plan_mode`
 ExitPlanMode	exit_plan_mode

@@ -33,9 +33,11 @@
 # points at, so an installed tree is real files, self-contained, exactly as
 # before.
 #
-# Frontmatter is not generated. Each harness tunes its own `description` to its own
-# length limit and trigger wording; check_consistency.sh holds those invariants.
-# Everything below the closing `---` is generated.
+# Shared frontmatter fields (`description:` from `.agents/skills` and
+# `disable-model-invocation:` from conventions §10) are synced into every
+# generated `SKILL.md`, while harness-owned keys (`allowed-tools`, `context`,
+# `model`, `effort`, `argument-hint`) are preserved. Everything below the
+# closing `---` is generated.
 #
 # --regen accepts the selected trees as they stand and rewrites their override files.
 # It is the deliberate move after porting a passage by hand — never the way to make

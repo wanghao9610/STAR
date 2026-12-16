@@ -1,6 +1,7 @@
 # Pi: the question tool is the vendored star_questionnaire, sub-agents go through
-# star_subagent, the shell is bash and the reader is read. The dispatch paragraph
-# supplies model in single/tasks/chain form instead of Claude's per-call clause.
+# star_subagent (with named agent profiles, never subagent_type), the shell is bash
+# and the reader is read. The dispatch paragraph supplies model in single/tasks/chain
+# form instead of Claude's per-call clause.
 AskUserQuestion	`star_questionnaire`
 `Agent`	`star_subagent`
 \bBash\b	`bash`
@@ -8,3 +9,11 @@ AskUserQuestion	`star_questionnaire`
 , `model:` the (?:READ|EXEC|PLAN) tier value read from `.env`, omitted when that key is empty	
 、`model:` 取从 `.env` 读到的 (?:READ|EXEC|PLAN) 档值，该键为空时不带这个参数	
 ; `model:` the EXEC tier value read from `.env`, the READ tier value for that read-only case, omitted when the key is empty	
+, `model:` the (?:READ|EXEC|PLAN) tier value, omitted when empty	
+`star_subagent` subagents \(`subagent_type: Explore`\)	`star_subagent` dispatches (`agent: "star-collector"`)
+`star_subagent` subagents \(`subagent_type: general-purpose`\)	`star_subagent` dispatches (`agent: "star-implementer"`)
+`star_subagent` subagent \(`subagent_type: Explore`\)	`star_subagent` (`agent: "star-collector"`)
+`star_subagent` subagent \(`subagent_type: general-purpose`\)	`star_subagent` (`agent: "star-implementer"`)
+`star_subagent` subagent（`subagent_type: Explore`）	`star_subagent`（`agent: "star-collector"`）
+`star_subagent` subagent（`subagent_type: general-purpose`）	`star_subagent`（`agent: "star-implementer"`）
+`star_subagent` collectors \(`subagent_type: Explore`\)	`star_subagent` collectors (`agent: "star-collector"`)

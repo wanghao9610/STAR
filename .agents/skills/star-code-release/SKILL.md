@@ -12,8 +12,6 @@ Invocation: `star-code-release [gather | polish | readme | check] [DESCRIPTION]`
 
 **Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
 
-**Passing a tier model.** Before delegation, read conventions §6 (scope and independent context), §10.8 (tier selection), and the current harness entry in §13 (model and depth controls).
-
 ## Role
 
 Serve as the family's last mile. Everything upstream writes for the project's own memory — plans, execution records, analysis reports, method documents, a results table. This skill writes for a stranger who clones the repository: code consolidated where `metds/codearc.md` says it belongs, files a reader will open that read clearly, a README compiled from what the project has. The other skills make the work auditable; this one makes it *legible*.
@@ -63,13 +61,14 @@ Consolidate, polish, and document; do not implement features, restructure the co
 Before drafting, apply the human-writing contract (`docs/mds/star-workflow/research-workflow-conventions.md` §7). Apply it to README prose while preserving measured numbers, run names, commands, paths, provenance, technical distinctions, negative results, uncertainty, and `TODO` markers; do not turn missing evidence into sales copy or unsupported superlatives.
 
 1. Choose the section set from `references/readme_map.md`: mandatory sections always appear (with a `TODO` naming the producer skill when their source is absent), omit-when-empty sections are dropped silently, not padded.
-2. Fill `assets/readme_template.md`, transcribing per the map's rules — numbers verbatim from the results table with their run, commands verbatim from the resolved script, figure paths only when the file exists.
+2. Fill `assets/readme_template.md` (Chinese `README.zh-CN.md`: `assets/readme_template_zh.md`), transcribing per the map's rules — numbers verbatim from the results table with their run, commands verbatim from the resolved script, figure paths only when the file exists.
 3. Handle what is already at `README.md`, three cases:
    - **Carries this skill's generated marker** → show one section-level change list. An explicit request to update this generated README authorizes the listed compile; otherwise ask once over unresolved sections. A section changed by hand defaults to **keep**.
    - **Is STAR's own template README** → a clear request to replace the template with the project README authorizes replacement; otherwise show the consequence and ask once. Keep the "Built with STAR" footer.
    - **Any other hand-authored README** → overwrite only when the user specifically authorized replacing it after its contents were identified; otherwise leave it or compile to a user-named path.
 4. `README.md` is English. Create `README.zh-CN.md` only when requested; when both exist, each links the other. Keep technical terms, metric names, dataset names, and paths in English inside the Chinese README.
 5. Write the provenance marker as the file's first line — an HTML comment, never YAML frontmatter, which GitHub would render as a table at the top of the page. It carries the skill, the date, `model_id`, and the sources with the dates they carried when read (conventions §8; the marker is this artifact's header line).
+6. Commit the phase when README changes were written (staging only `README.md`, and `README.zh-CN.md` if written): `star-code-release: compile README — <summary>`.
 
 ### Step 4 — `check`: the hygiene sweep
 
@@ -77,7 +76,7 @@ Run every family in `references/release_checklist.md` over the tracked repositor
 
 ### Step 5: Report & hand off
 
-1. Write `wkdrs/release/RELEASE_<YYYY-MM-DD>.md` from `assets/release_report_template.md` — a real date from the system clock (conventions §4). It records the readiness table, the promotion table with each row's outcome, the polish record, the README section map with each section's source, the checklist results, and the commands awaiting the user.
+1. Write `wkdrs/release/RELEASE_<YYYY-MM-DD>.md` from `assets/release_report_template.md` (Chinese: `assets/release_report_template_zh.md`) — a real date from the system clock (conventions §4). It records the readiness table, the promotion table with each row's outcome, the polish record, the README section map with each section's source, the checklist results, and the commands awaiting the user.
 2. Chat digest, verdict first: **release-ready** only when no blocker is open, else `blocked (<n>)` with the blockers named. Then what was promoted, what was polished, which README sections carry TODOs and which producer fills each, and what was handed to which other skill. Close with the publish commands prepared for the user — never run by you.
 
 ## State & File Rules

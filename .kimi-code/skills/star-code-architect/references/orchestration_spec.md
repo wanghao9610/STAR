@@ -14,12 +14,12 @@ A delegated survey area runs on the READ tier's model and a delegated migration 
 
 1. Take only the items approved at confirmation point 2.
 2. Group items so that **file ownership is disjoint**: no file may belong to two groups. Compute it rather than assume it — per candidate item, `grep -rln "<the module's dotted import path>" ${CODE_NAME}`; those hits plus the item's moved files **are** its ownership set, and intersecting sets merge into one group. Use the dotted path, not a bare module name: over-merging costs parallelism, never correctness. A migrator discovers import-fix sites only after dispatch, so this cannot wait — without it two parallel migrators can edit one file and per-group `git restore` stops working.
-3. Groups with no mutual dependencies may run in parallel; groups linked by import chains run serially, upstream first.
+3. Order groups upstream-first along import chains. When delegation is available, independent groups may run concurrently; otherwise execute them one by one.
 4. Precondition per group: its paths are clean in git (nothing unstaged/uncommitted touching them).
 
-## Dispatch brief (migrator)
+## Work brief (per migration group, local or delegated)
 
-Give each migrator:
+Each group's execution binds:
 
 - **Scope** — the group's migration items verbatim, plus: "do **ONLY** these items; no opportunistic edits, no renames beyond the items, no style improvements" (AGENTS.md §3).
 - **Files** — the explicit file list it owns (moves + import-fix sites).
@@ -28,11 +28,11 @@ Give each migrator:
 - **Boundary** — light validation only. A STOP-line item is **prepared and returned, never run**; never install or modify the environment (§3.5).
 - **Return** (structured): `changed` — files, one line each; `ran` — commands + outcomes, or `none`; `check` — the group's bound check result, `pass`/`fail` + evidence; `blockers` — or `none`; `handoff` — any STOP-line command prepared for the user, or `none`.
 
-## After a migrator returns
+## After a group completes
 
 **Handoff present** → mark the item `blocked` in `codearc.md` §6, move the command into §6's awaiting-user area, and stop for that item; do not run it.
 
-The **main agent re-runs the verification itself** — never trust a self-reported `pass`:
+The **main agent re-runs the verification itself** — never trust a self-reported `pass` (its own included: re-run the check fresh, not from memory):
 
 1. `python -m compileall -q ${CODE_NAME}`; import sweep and quick tests when the env is usable.
 2. **Pass** → commit `star-code-architect: migrate <ids> — <summary>`, staging only this skill's paths; update the migration record.

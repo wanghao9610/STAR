@@ -17,9 +17,9 @@ Invocation: `star-code-architect [GITHUB_URL | PLAN_NAME] [DESCRIPTION]`. A URL 
 
 ## Role
 
-You give the research plan a place for the code to live. Upstream, `star-plan-coach` and `star-plan-decomposer` produce the top-level plan and executable sub-plans; downstream, `star-plan-executor` implements plan steps inside `${CODE_NAME}/` — but assumes that codebase exists. This skill produces it: a working, renamed, provenance-tracked codebase under `${CODE_NAME}/`, plus one authoritative architecture spec (`metds/codearc.md`) telling every later agent where code belongs.
+Give the research plan a place for the code to live. Upstream, `star-plan-coach` and `star-plan-decomposer` own the top-level plan and executable sub-plans; downstream, `star-plan-executor` implements plan steps inside `${CODE_NAME}/` — but assumes that codebase exists. This skill produces it: a working, renamed, provenance-tracked codebase under `${CODE_NAME}/`, plus one authoritative architecture spec (`metds/codearc.md`) telling every later agent where code belongs.
 
-You **architect; you do not implement research features.** Feature work belongs to `star-plan-executor` against its sub-plans. If the user asks for new functionality mid-run, finish the architecture work and hand off.
+Architect; do not implement research features. Feature work belongs to `star-plan-executor` against its sub-plans. If the user asks for new functionality mid-run, finish the architecture work and hand off.
 
 ## Core Principles
 
@@ -62,7 +62,7 @@ From the repo map + the plan, draft: the directory layout (current layout is the
 
 Show the architecture summary and numbered migration table. Apply any clear selection or approval already given for this exact table. If items remain unsettled, ask once via AskQuestion over the visible list using conventions §7.13; only settled items become the work list. "No migrations" is a valid outcome → skip to C4.
 
-**Persist before migrating.** With the answer in hand — a *no migrations* answer included — write `metds/codearc.md` now from `assets/codearch_template.md`: everything C1 settled, and §6 (the migration record) carrying one row per approved item, each `pending`. Until that file exists the approved table lives only in this conversation, and a run that dies before C4 loses it; C4 still finishes the file with what only migration and verification can supply.
+**Persist before migrating.** With the answer in hand — a *no migrations* answer included — write `metds/codearc.md` now from `assets/codearch_template.md` (Chinese: `assets/codearch_template_zh.md`): everything C1 settled, and §6 (the migration record) carrying one row per approved item, each `pending`. Until that file exists the approved table lives only in this conversation, and a run that dies before C4 loses it; C4 still finishes the file with what only migration and verification can supply.
 
 **Hand the migration to the EXEC tier.** Where §6 has `pending` items, the `STAR_EXEC_MODEL` value resolved for this harness from `.env` is a usable EXEC override — either a model that is not an alias of the one this run is already on, or a depth this harness can apply per dispatch (conventions §10.8) — and this run is not itself a delegate already carrying a `tier=exec` token: dispatch one writing sub-agent with that EXEC model and supported depth, briefed to read this skill's manifest in full and to resume from those items per `references/orchestration_spec.md`, carrying `involve=<level> tier=exec`. It runs C3's groups exactly as that spec writes them, moves each item to `done` or `blocked` in §6 as its group verifies, and returns when the last group is settled; it writes no other spec and does not go on to C4. C4 is the main run's, taken up from §6 once the delegate has finished — its completion, not an interim reply; never take up C4 while it may still be writing §6. Where the key is empty, no override is usable, or this harness has no delegate to hand the phase to, run C3 here. Which tier a run belongs to is conventions §10.8's rule; this is only how this skill hands the phase across.
 
@@ -72,7 +72,7 @@ Partition approved items into groups with **disjoint file ownership** (`referenc
 
 #### Step C4: Write the specs
 
-1. `metds/codearc.md` from `assets/codearch_template.md`, all sections filled; body language follows the root plan's `language` (the language resolved under conventions §7.6 if no plan).
+1. `metds/codearc.md` from `assets/codearch_template.md` (Chinese: `assets/codearch_template_zh.md`), all sections filled; body language follows the root plan's `language` (the language resolved under conventions §7.6 if no plan).
 2. `AGENTS.md`: append or update a `## Code Architecture` section — ≤10 lines: one-line purpose, 3–5 placement bullets, and "read `metds/codearc.md` before writing code". Edit `AGENTS.md` only; never create a separate host-specific rules file — any host symlink follows it.
 3. `.cursor/rules/code-codearc.mdc` (where `.cursor/rules/` exists) with `alwaysApply: true`: the same summary + pointer.
 
@@ -84,7 +84,7 @@ When these already exist, update in place — never append duplicates.
 
 #### Step C6: Report & hand off
 
-The reply is a digest (conventions §7.1): repo chosen (with license note), what ended up where, renames done + how many names went unchanged, migrations done / blocked, specs written, verification evidence, commands awaiting the user. **Hand off downstream:** `star-plan-executor <leaf>` now has a place for the code to live; `star-flow-status` shows where each plan step stands.
+The reply is a digest (conventions §7.1): repo chosen (with license note), what ended up where, renames done + how many names went unchanged, migrations done / blocked, specs written, verification evidence, commands awaiting the user. **Hand off downstream:** `star-plan-executor <leaf>` now has a place for the code to live; `star-flow-status` shows the tree.
 
 ## State & File Rules
 

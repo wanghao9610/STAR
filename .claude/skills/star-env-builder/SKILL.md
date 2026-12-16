@@ -36,15 +36,13 @@ Invocation: `star-env-builder [ENV_NAME | add <package>…] [DESCRIPTION]`. Reso
 
 **Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
 
-**Passing a tier model.** Before delegation, read conventions §6 (scope and independent context), §10.8 (tier selection), and the current harness entry in §13 (model and depth controls).
-
 **Source bindings.** Follow `.agents/skills/star-flow-status/references/source_state.md` (Chinese: `source_state_zh.md`) after runnable checks and the last authorized configuration/report write. Record `environment` only for a verified report, using `--runtime` with the actually checked ENV_PY and all dependency definitions/lock files. A partial or blocked report never receives a passing binding. The currently configured interpreter must match before handing off as ready. Add mode preserves verification only when its prior baseline was current and checks cover every installed change, including transitive upgrades; otherwise perform the affected checks or retain partial/blocked.
 
 ## Role
 
-You give the codebase a working runtime. Upstream, `star-code-architect` writes `${CODE_NAME}/` but stops at the environment — its runtime-check step prepares install commands and hands them to the user (STOP line). Downstream, `star-plan-executor` runs every command through the `.env` environment and assumes it works. This skill produces that environment: a conda env or `.venv` resolved from `.env`, a dependency layout under `${CODE_NAME}/requirements/` when one was missing, and an evidence-backed environment report under `wkdrs/`.
+Give the codebase a working runtime. Upstream, `star-code-architect` writes `${CODE_NAME}/` but stops at the environment — its runtime-check step prepares install commands and hands them to the user (STOP line). Downstream, `star-plan-executor` runs every command through the `.env` environment and assumes it works. This skill produces that environment: a conda env or `.venv` resolved from `.env`, a dependency layout under `${CODE_NAME}/requirements/` when one was missing, and an evidence-backed environment report under `wkdrs/`.
 
-You **build the environment; you do not implement or refactor research code.** The only writes into `${CODE_NAME}/` are generated requirements files. If code changes are needed to make the project importable, hand off to `star-plan-executor`.
+Build the environment; do not implement or refactor research code. The only writes into `${CODE_NAME}/` are generated requirements files. If code changes are needed to make the project importable, hand off to `star-plan-executor`.
 
 ## Core Principles
 
@@ -53,7 +51,7 @@ You **build the environment; you do not implement or refactor research code.** T
 3. **Rename, never delete.** An existing environment is backed up by renaming it to `<name>_<YYYYMMDD>` — the date from `date +%Y%m%d` at run time, never invented. Stale backups are the user's to clean.
 4. **Category is policy; the install order is uv > pip > conda.** framework (CUDA-coupled, index-pinned) / runtime (ordinary PyPI) / optional (logging, viz, dev extras) / conda.txt (system-isolation items). Each category has its own route and failure handling: prefer uv, fall back to pip per package, conda only for the whitelist and only under a conda backend. Policy: `references/installer_policy.md`.
 5. **Adopt what exists; generate only what is missing.** Generated dependencies come from packaging metadata before import scanning (`references/dependency_resolution.md`), go into `requirements.txt` plus a `requirements/` folder, and are committed once the build is verified.
-6. **Evidence-based acceptance.** The main agent runs the three runnable-check layers itself (`references/runnable_check_spec.md`) and reports what was verified with evidence, not that it "works" (AGENTS.md §11). The report and version list go to `wkdrs/env_<ENV_NAME>_<date>/`.
+6. **Evidence-based acceptance.** Run the three runnable-check layers yourself (`references/runnable_check_spec.md`) and report what was verified with evidence, not that it "works" (AGENTS.md §11). The report and version list go to `wkdrs/env_<ENV_NAME>_<date>/`.
 
 ## Workflow
 
@@ -103,7 +101,7 @@ Policy, whitelist, and wheel-index matrix: `references/installer_policy.md`. Ord
 - Source-build items (flash-attn and friends) → STOP line: prepare the exact command in the report; do not run it.
 - Respect `PIP_INDEX_URL` / `UV_DEFAULT_INDEX` already configured; never write global config.
 
-### Step 6: Runnable check (three layers, run by the main agent)
+### Step 6: Runnable check (three layers, run directly)
 
 Spec and evidence format: `references/runnable_check_spec.md`.
 
@@ -115,11 +113,12 @@ A failed layer → diagnose from the traceback, fix (a missing transitive dep go
 
 ### Step 7: Report, version list, commit
 
-1. Write `wkdrs/env_<ENV_NAME>_<YYYYMMDD>/ENV_REPORT.md` from `assets/env_report_template.md`: identity + `ENV_PY`, machine detection, backup renames, per-category install results, the runnable-check results with evidence, failures/blocked items, awaiting-user commands.
+1. Write `wkdrs/env_<ENV_NAME>_<YYYYMMDD>/ENV_REPORT.md` from `assets/env_report_template.md` (Chinese: `assets/env_report_template_zh.md`): identity + `ENV_PY`, machine detection, backup renames, per-category install results, the runnable-check results with evidence, failures/blocked items, awaiting-user commands.
 2. `uv pip freeze --python $ENV_PY` (or `$ENV_PY -m pip freeze`) → `freeze.txt` alongside the report.
 3. Requirements files generated this run (including deps added while diagnosing runnable-check failures) are committed now: `star-env-builder: add requirements layout`, staging only `${CODE_NAME}/requirements*`.
 4. `.env`'s `PYTHON_HOME` does not resolve to the verified `ENV_PY` → update it when that exact configuration change was authorized; otherwise show the proposed one-line change and ask because it changes a key runtime input.
-5. Chat report, a short digest of `ENV_REPORT.md`: what was verified (with evidence), failures, awaiting-user commands. **Hand off downstream:** `star-plan-executor <leaf>` has a verified runtime only when the current `.env` interpreter matches this report and its content binding; otherwise name the mismatch; `star-flow-status` shows what to run next.
+5. **Record or clear the environment binding** after the final report/config write: when all applicable runnable checks passed with no partial/blocked status, run `bash .agents/skills/star-flow-status/scripts/source_state.sh --root "$PWD" record wkdrs/env_<ENV_NAME>_<YYYYMMDD>/ENV_REPORT.md --kind environment --runtime "$ENV_PY" --input <dep-file>...` (repeating `--input` for every dependency definition/lock file); if the report is partial or blocked, never record a passing binding — run `source_state.sh --root "$PWD" clear <report>` if an obsolete binding exists on it.
+6. Chat report, a short digest of `ENV_REPORT.md`: what was verified (with evidence), failures, awaiting-user commands. **Hand off downstream:** `star-plan-executor <leaf>` has a verified runtime only when the current `.env` interpreter matches this report and its content binding; otherwise name the mismatch; `star-flow-status` shows what to run next.
 
 ### Step 8: Add packages (add mode only)
 

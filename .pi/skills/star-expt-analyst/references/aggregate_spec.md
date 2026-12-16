@@ -45,7 +45,7 @@ Never read a metric out of a raw log no report covers: that is per-run analysis,
 
 ## Scale
 
-A programme of ≤ ~6 reports is usually simplest to read in the main agent. Above that, partition the **report paths** across read-only collection passes, run one at a time, each given its exact list and this return format:
+A programme of ≤ ~6 reports is usually simplest to read in the main agent. Above that, partition the **report paths** across read-only `star_subagent` dispatches (`agent: "star-collector"`), run in parallel, each given its exact list and this return format:
 
 ```yaml
 - run: <slug>
@@ -58,7 +58,7 @@ A programme of ≤ ~6 reports is usually simplest to read in the main agent. Abo
 reports_read: <n>
 ```
 
-and nothing else. This is safe because of the trust model above, not the collector: re-verification targets the **cited source**, never the report, so nothing a collector transcribed is what a number is finally read from. `protocol_note` travels verbatim per report and is never merged — merging protocols is exactly what "never combine numbers measured under different protocols" forbids. A collector never re-opens a source, never groups by claim, never excludes a run, and never writes. A `reports_read` below the number of reports it was given is the remainder still to collect (conventions §6.3).
+and nothing else. This is safe because of the trust model above, not the collector: re-verification targets the **cited source**, never the report, so nothing a collector transcribed is what a number is finally read from. `protocol_note` travels verbatim per report and is never merged — merging protocols is exactly what "never combine numbers measured under different protocols" forbids. A collector never re-opens a source, never groups by claim, never excludes a run, and never writes. A `reports_read` below the number of reports it was given is the remainder to re-dispatch (conventions §6.3).
 
 ## The claim axis, not the run axis
 

@@ -4,7 +4,7 @@
 
 ## Step B1：清单与 leaf 对账
 
-读 `metds/adopt.md` 和 `metds/plans/` 里的每个 leaf（规约 §5.4）。小树（≤ ~8 个 leaf）通常由主 agent 自己读更省事；更大的则把 leaf 切成互不相交的只读收集，派只读子代理跑在 READ 档的模型上（规约 §10.8，前提是这个宿主能指定受托者用哪个模型），逐 leaf 返回 `{leaf, deliverable_paths, step_paths, done_criterion（原文照录）, exec_status, overlap, weak}` 外加 `files_read`，别的都不返回——匹配规则只用得到这些，用不着整份计划正文。主 agent 对每个准备判为 `done` 的 leaf 重读完整 §5，并保留多对多那条规则和确认点。给出映射表：清单条目 → leaf → 它支持的状态（`done` / `in_progress`）→ 证据。两类错配都要如实报告——没有任何 leaf 覆盖的清单条目（计划树漏掉的工作），以及清单够不着的 leaf（真正的新工作，是常态，不是问题）。
+先运行 `bash .agents/skills/star-flow-status/scripts/scan.sh --slim`（不可用时退回直接读文件）列出每个 leaf 的 frontmatter 与 `exec_status` / `exec_runs`，再读 `metds/adopt.md` 和 `metds/plans/` 里的每个 leaf（规约 §5.4）。小树（≤ ~8 个 leaf）通常由主 agent 自己读更省事；更大的则把 leaf 切成互不相交的只读收集，派只读子代理跑在 READ 档的模型上（规约 §10.8，前提是这个宿主能指定受托者用哪个模型），逐 leaf 返回 `{leaf, deliverable_paths, step_paths, done_criterion（原文照录）, exec_status, overlap, weak}` 外加 `files_read`，别的都不返回——匹配规则只用得到这些，用不着整份计划正文。主 agent 对每个准备判为 `done` 的 leaf 重读完整 §5，并保留多对多那条规则和确认点。给出映射表：清单条目 → leaf → 它支持的状态（`done` / `in_progress`）→ 证据。两类错配都要如实报告——没有任何 leaf 覆盖的清单条目（计划树漏掉的工作），以及清单够不着的 leaf（真正的新工作，是常态，不是问题）。
 
 ## Step B2：确认点 3——逐 leaf 确认
 
@@ -12,7 +12,7 @@
 
 ## Step B3：写入、记录、汇报
 
-只在获确认的 leaf 上写 `exec_status:`，以及在 S5 已入账 run 时写 `exec_runs:`——只碰 frontmatter 字段，文件里别的一律不动（原则 6）。对获确认且 run 已入账的匹配，同时把那份重建版 `EXEC_LOG.md` 的 `source_plan:` 改为该 leaf 的文件名——用户刚刚确认的正是这层对应关系，日志里留着 `(none)` 会让状态 skill 的 orphaned-run 检查在每个接入 run 上误报。向 `metds/adopt.md` 追加一段带日期的回填记录，写明每个被改动的 leaf 及其证据，并把 frontmatter 的 `backfilled:` 设为今天的日期——哪怕一个 leaf 都没获确认，这个阶段也跑过了，记录里写明即可。状态 skill 的覆盖行读的正是这个字段；不设它，那一行会在健康的项目上一直触发。汇报后交棒 `star-flow-status`，那是接入后的项目第一次拿到诚实的全景图。
+只在获确认的 leaf 上写 `exec_status:`，以及在 S5 已入账 run 时写 `exec_runs:`——只碰 frontmatter 字段，文件里别的一律不动（原则 6）。对获确认且 run 已入账的匹配，同时把那份重建版 `EXEC_LOG.md` 的 `source_plan:` 改为该 leaf 的文件名——用户刚刚确认的正是这层对应关系，日志里留着 `null`（或旧版 `(none)`）会让状态 skill 的 orphaned-run 检查在每个接入 run 上误报。向 `metds/adopt.md` 追加一段带日期的回填记录，写明每个被改动的 leaf 及其证据，并把 frontmatter 的 `backfilled:` 设为今天的日期——哪怕一个 leaf 都没获确认，这个阶段也跑过了，记录里写明即可。状态 skill 的覆盖行读的正是这个字段；不设它，那一行会在健康的项目上一直触发。汇报后交棒 `star-flow-status`，那是接入后的项目第一次拿到诚实的全景图。
 
 ## 对账规则
 

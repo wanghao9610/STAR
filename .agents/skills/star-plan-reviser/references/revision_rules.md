@@ -58,6 +58,14 @@ Never reset silently; the offer names the consequence (the leaf rejoins the runn
 
 What a drop writes, what it never touches, and the walk back are in `drop_rules.md`, read where the run is a drop or a revival, or where a review adopts a drop candidate, and not before.
 
+## Closing a plan-level finding (`close <PF-id>`)
+
+When a `<run>:PF<n>` finding routed out to `star-plan-coach` or `star-plan-decomposer` has been acted on — or the user explicitly rejected it / decided no action — run `star-plan-reviser <leaf> close <PF-id>` to close its tracking row without re-running a full evidence audit:
+
+- Verify `<PF-id>` in its `EXEC_LOG.md` (`source_log`) and confirm inspectable evidence (updated plan file/section, commit, or recorded user decision with reason).
+- Write or update the matching resolution row (`finding_id`, `source_log`, `disposition: resolved`, `decision`, `evidence`) in the run's `REVIEW_<YYYY-MM-DD>.md` (or `wkdrs/reviews/<prefix>_<slug>_<YYYY-MM-DD>.md`).
+- Never edit `EXEC_LOG.md`; verify the row resolves cleanly with `findings.sh`. Unverifiable claims remain `deferred`.
+
 ## Section status flips
 
 - An edit that introduces `[TBD]` / `【待定】` → that section becomes `in_progress`.

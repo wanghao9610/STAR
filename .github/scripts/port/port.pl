@@ -4,11 +4,15 @@
 #   port.pl check|write|regen TREE [TREE ...]
 #
 # A Markdown body is adapted in two stages.  The Claude rules and overrides turn
-# the neutral source into Claude wording; another harness then applies its own
-# existing Claude-to-harness rules and overrides.  Frontmatter stays owned by
-# each harness. Shell helpers are copied without prose substitutions.
+# the neutral source into Claude wording (cached once per run); another harness
+# then applies its own existing Claude-to-harness rules and overrides.  Shared
+# SKILL.md frontmatter (`description:` from .agents and `disable-model-invocation:`
+# from conventions §10) is synced while harness-owned keys (`allowed-tools`,
+# `context`, `model`, `effort`, `argument-hint`) stay preserved.  Shell helpers
+# are copied without prose substitutions.
 use strict;
 use warnings;
+use utf8;
 use File::Basename qw(dirname);
 use File::Path qw(make_path);
 
@@ -44,6 +48,96 @@ sub split_fm {
     my $at = index($text, "\n---\n", 4);
     return ('', $text) if $at < 0;
     return (substr($text, 0, $at + 5), substr($text, $at + 5));
+}
+
+sub load_slash_only_roster {
+    my $path = "$ROOT/docs/mds/star-workflow/research-workflow-conventions.md";
+    return undef unless -f $path;
+    my $text = slurp($path);
+    return undef unless defined $text;
+    my %roster;
+    my $in_sec10 = 0;
+    for my $line (split /\n/, $text) {
+        if ($line =~ /^## /) {
+            $in_sec10 = ($line =~ /^## 10\./) ? 1 : 0;
+            next;
+        }
+        next unless $in_sec10;
+        if ($line =~ /^\| `([a-z0-9-]+)`( \x{2020})? \|/) {
+            $roster{$1} = defined($2) ? 1 : 0;
+        }
+    }
+    return %roster ? \%roster : undef;
+}
+
+sub parse_fm_blocks {
+    my ($fm) = @_;
+    return () unless defined $fm && length($fm) >= 9 && $fm =~ /\A---\n/ && $fm =~ /\n---\n\z/;
+    my $inner = substr($fm, 4, length($fm) - 9);
+    my @blocks;
+    for my $line (split /\n/, $inner, -1) {
+        if ($line =~ /^([A-Za-z0-9_-]+):/) {
+            push @blocks, [$1, [$line]];
+        } elsif (@blocks) {
+            push @{ $blocks[-1][1] }, $line;
+        } else {
+            push @blocks, [undef, [$line]];
+        }
+    }
+    return @blocks;
+}
+
+sub sync_frontmatter {
+    my ($target_fm, $source_fm, $rel, $slash_only) = @_;
+    return $target_fm unless $rel =~ m{\A([^/]+)/SKILL\.md\z};
+    my $skill = $1;
+    return $target_fm unless length($target_fm) && length($source_fm);
+
+    my @src_blocks = parse_fm_blocks($source_fm);
+    my ($src_desc) = grep { defined $_->[0] && $_->[0] eq 'description' } @src_blocks;
+    my @blocks = parse_fm_blocks($target_fm);
+    return $target_fm unless @blocks;
+
+    if ($src_desc) {
+        my $replaced = 0;
+        for my $blk (@blocks) {
+            if (defined $blk->[0] && $blk->[0] eq 'description') {
+                $blk->[1] = [ @{ $src_desc->[1] } ];
+                $replaced = 1;
+                last;
+            }
+        }
+        push @blocks, ['description', [ @{ $src_desc->[1] } ]] unless $replaced;
+    }
+
+    if (defined $slash_only && exists $slash_only->{$skill}) {
+        if ($slash_only->{$skill}) {
+            my $found = 0;
+            for my $blk (@blocks) {
+                if (defined $blk->[0] && $blk->[0] eq 'disable-model-invocation') {
+                    $blk->[1] = ['disable-model-invocation: true'];
+                    $found = 1;
+                    last;
+                }
+            }
+            if (!$found) {
+                my $insert_at = 0;
+                for my $i (0 .. $#blocks) {
+                    if (defined $blocks[$i][0] && $blocks[$i][0] eq 'name') {
+                        $insert_at = $i + 1;
+                        last;
+                    }
+                }
+                splice @blocks, $insert_at, 0,
+                    ['disable-model-invocation', ['disable-model-invocation: true']];
+            }
+        } else {
+            @blocks = grep { !defined $_->[0] || $_->[0] ne 'disable-model-invocation' } @blocks;
+        }
+    }
+
+    my @lines = map { @{ $_->[1] } } @blocks;
+    return "---\n" . join("\n", @lines) . "\n---\n";
 }
 
 sub write_file {
@@ -192,30 +286,63 @@ sub apply_overrides {
 my %SOURCE;
 my @rels = rel_list();
 $SOURCE{$_} = slurp("$ROOT/$SOURCE_ROOT/$_") for @rels;
+my $SLASH_ONLY = load_slash_only_roster();
 
-sub load_adapters {
+my $CLAUDE_RULES     = load_rules('claude');
+my $CLAUDE_OVERRIDES = load_overrides('claude');
+my %CLAUDE_CACHE;
+my $REPORTED_STAGE1_ERRORS = 0;
+
+sub invalidate_claude_cache {
+    $CLAUDE_OVERRIDES = load_overrides('claude');
+    %CLAUDE_CACHE = ();
+    $REPORTED_STAGE1_ERRORS = 0;
+}
+
+sub load_tree_adapters {
     my ($tree) = @_;
     return {
-        claude_rules     => load_rules('claude'),
-        claude_overrides => load_overrides('claude'),
-        tree_rules       => $tree eq 'claude' ? [] : load_rules($tree),
-        tree_overrides   => $tree eq 'claude' ? {} : load_overrides($tree),
+        tree_rules     => $tree eq 'claude' ? [] : load_rules($tree),
+        tree_overrides => $tree eq 'claude' ? {} : load_overrides($tree),
     };
 }
 
+sub stage1_claude {
+    my ($rel, $skip_claude_override) = @_;
+    if ($skip_claude_override) {
+        my $source = $SOURCE{$rel};
+        return (undef, []) unless defined $source;
+        my (undef, $body) = split_fm($source);
+        return ($body, []) unless $rel =~ /\.md\z/;
+        return (apply_rules($body, $CLAUDE_RULES), []);
+    }
+    if (!exists $CLAUDE_CACHE{$rel}) {
+        my $source = $SOURCE{$rel};
+        if (!defined $source) {
+            $CLAUDE_CACHE{$rel} = [undef, []];
+        } else {
+            my (undef, $body) = split_fm($source);
+            my @c_errors;
+            if ($rel =~ /\.md\z/) {
+                $body = apply_rules($body, $CLAUDE_RULES);
+                $body = apply_overrides(
+                    $body, $CLAUDE_OVERRIDES->{$rel}, $rel, 'claude', \@c_errors
+                );
+            }
+            $CLAUDE_CACHE{$rel} = [$body, \@c_errors];
+        }
+    }
+    return @{ $CLAUDE_CACHE{$rel} };
+}
+
 sub generate {
-    my ($rel, $tree, $adapters, $errors, $skip_override) = @_;
-    my $source = $SOURCE{$rel};
-    return undef unless defined $source;
-    my (undef, $body) = split_fm($source);
+    my ($rel, $tree, $adapters, $errors, $skip_override, $report_stage1) = @_;
+    my $skip_claude = defined $skip_override && $skip_override eq 'claude';
+    my ($body, $c_errors) = stage1_claude($rel, $skip_claude);
+    push @$errors, @$c_errors if $report_stage1 && @$c_errors;
+    return undef unless defined $body;
     return $body unless $rel =~ /\.md\z/;
 
-    $body = apply_rules($body, $adapters->{claude_rules});
-    if (!defined $skip_override || $skip_override ne 'claude') {
-        $body = apply_overrides(
-            $body, $adapters->{claude_overrides}{$rel}, $rel, 'claude', $errors
-        );
-    }
     if ($tree ne 'claude') {
         $body = apply_rules($body, $adapters->{tree_rules});
         if (!defined $skip_override || $skip_override ne $tree) {
@@ -243,9 +370,8 @@ sub replace_with_link {
 # ---------------------------------------------------------------------- modes
 my $bad = 0;
 for my $tree (@trees) {
-    # Reload for each tree.  If one command regenerates Claude first, later
-    # harnesses immediately use that newly recorded neutral-to-Claude adapter.
-    my $adapters = load_adapters($tree);
+    my $adapters = load_tree_adapters($tree);
+    my $report_stage1 = !$REPORTED_STAGE1_ERRORS && ($tree eq 'claude' || !$wanted{claude});
     my (@errors, @mismatches, @new_overrides);
     my ($ok, $linked, $relinked, $unlinked, $missing) = (0, 0, 0, 0, 0);
 
@@ -266,7 +392,8 @@ for my $tree (@trees) {
         my ($frontmatter, $current_body) = split_fm($current);
         my $generated = generate(
             $rel, $tree, $adapters, \@errors,
-            $mode eq 'regen' ? $tree : undef
+            $mode eq 'regen' ? $tree : undef,
+            $report_stage1
         );
 
         if ($mode eq 'regen') {
@@ -276,8 +403,10 @@ for my $tree (@trees) {
             next;
         }
 
-        my $desired = $frontmatter . $generated;
         my $source = $SOURCE{$rel};
+        my ($source_fm) = split_fm($source);
+        my $desired_fm = sync_frontmatter($frontmatter, $source_fm, $rel, $SLASH_ONLY);
+        my $desired = $desired_fm . $generated;
         my $held_link = -l $target ? readlink($target) : undef;
         if ($desired eq $source) {
             my $wanted_link = link_to_source($rel);
@@ -353,6 +482,9 @@ for my $tree (@trees) {
             }
         }
         write_file($path, "$tree.overrides", $text);
+        # If one command regenerates Claude first, later harnesses immediately
+        # use that newly recorded neutral-to-Claude adapter.
+        invalidate_claude_cache() if $tree eq 'claude';
         printf "%-11s regen: %d override records over %d files\n",
             ".$tree", $records, scalar(@new_overrides);
         # A stale Claude anchor or a missing file is as wrong here as in --check;
@@ -363,6 +495,7 @@ for my $tree (@trees) {
         }
         next;
     }
+    $REPORTED_STAGE1_ERRORS = 1 if $report_stage1;
 
     my $verb = $mode eq 'write' ? 'rewritten' : 'differ';
     printf "%-11s %3d / %3d reproduced   %3d linked   %s %d   errors %d\n",

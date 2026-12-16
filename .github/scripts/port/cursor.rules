@@ -10,4 +10,3 @@ AskUserQuestion	AskQuestion
 ; `model:` the EXEC tier value read from `.env`, the READ tier value for that read-only case, omitted when the key is empty	
 multiSelect	allow_multiple
 subagent_type: Explore	subagent_type: explore
-subagent_type: general-purpose	subagent_type: explore

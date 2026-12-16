@@ -12,8 +12,6 @@ Invocation: `star-env-builder [ENV_NAME | add <package>…] [DESCRIPTION]`. Reso
 
 **Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
 
-**Passing a tier model.** Before delegation, read conventions §6 (scope and independent context), §10.8 (tier selection), and the current harness entry in §13 (model and depth controls).
-
 **Source bindings.** Follow `.agents/skills/star-flow-status/references/source_state.md` (Chinese: `source_state_zh.md`) after runnable checks and the last authorized configuration/report write. Record `environment` only for a verified report, using `--runtime` with the actually checked ENV_PY and all dependency definitions/lock files. A partial or blocked report never receives a passing binding. The currently configured interpreter must match before handing off as ready. Add mode preserves verification only when its prior baseline was current and checks cover every installed change, including transitive upgrades; otherwise perform the affected checks or retain partial/blocked.
 
 ## Role
@@ -91,11 +89,12 @@ A failed layer → diagnose from the traceback, fix (a missing transitive dep go
 
 ### Step 7: Report, version list, commit
 
-1. Write `wkdrs/env_<ENV_NAME>_<YYYYMMDD>/ENV_REPORT.md` from `assets/env_report_template.md`: identity + `ENV_PY`, machine detection, backup renames, per-category install results, the runnable-check results with evidence, failures/blocked items, awaiting-user commands.
+1. Write `wkdrs/env_<ENV_NAME>_<YYYYMMDD>/ENV_REPORT.md` from `assets/env_report_template.md` (Chinese: `assets/env_report_template_zh.md`): identity + `ENV_PY`, machine detection, backup renames, per-category install results, the runnable-check results with evidence, failures/blocked items, awaiting-user commands.
 2. `uv pip freeze --python $ENV_PY` (or `$ENV_PY -m pip freeze`) → `freeze.txt` alongside the report.
 3. Requirements files generated this run (including deps added while diagnosing runnable-check failures) are committed now: `star-env-builder: add requirements layout`, staging only `${CODE_NAME}/requirements*`.
 4. `.env`'s `PYTHON_HOME` does not resolve to the verified `ENV_PY` → update it when that exact configuration change was authorized; otherwise show the proposed one-line change and ask because it changes a key runtime input.
-5. Chat report, a short digest of `ENV_REPORT.md`: what was verified (with evidence), failures, awaiting-user commands. **Hand off downstream:** `star-plan-executor <leaf>` has a verified runtime only when the current `.env` interpreter matches this report and its content binding; otherwise name the mismatch; `star-flow-status` shows what to run next.
+5. **Record or clear the environment binding** after the final report/config write: when all applicable runnable checks passed with no partial/blocked status, run `bash .agents/skills/star-flow-status/scripts/source_state.sh --root "$PWD" record wkdrs/env_<ENV_NAME>_<YYYYMMDD>/ENV_REPORT.md --kind environment --runtime "$ENV_PY" --input <dep-file>...` (repeating `--input` for every dependency definition/lock file); if the report is partial or blocked, never record a passing binding — run `source_state.sh --root "$PWD" clear <report>` if an obsolete binding exists on it.
+6. Chat report, a short digest of `ENV_REPORT.md`: what was verified (with evidence), failures, awaiting-user commands. **Hand off downstream:** `star-plan-executor <leaf>` has a verified runtime only when the current `.env` interpreter matches this report and its content binding; otherwise name the mismatch; `star-flow-status` shows what to run next.
 
 ### Step 8: Add packages (add mode only)
 

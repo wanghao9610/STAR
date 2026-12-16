@@ -8,9 +8,9 @@
 
 | 参数 | 模式 | 范围 |
 |---|---|---|
-| *(无)* | `incremental` | 日期落在 `(上次覆盖到的日期, 今天]` 的全部 run，全部计划树 |
+| *(无)* | `incremental` | 日期落在 `(上次覆盖到的日期, 今天]` 的全部 run，外加日期 `== 上次覆盖到的日期` 但未出现在上一份序列 digest `sources:` 中、或上次仍为 `provisional` 而如今已有当前分析报告的 run，全部计划树 |
 | `<N>d`（`7d`、`30d`）或 `<YYYY-MM-DD>` | `window` | 日期落在 `[起点, 今天]` 的全部 run，全部计划树 |
-| slug / 数字前缀 / 文件名 | `plan` | 该节点的**家族**，不设时间界 |
+| slug / 数字前缀 / 文件名 | `plan` | 该节点的**家族**，不设时间界（写入 `wkdrs/digests/EXPT_DIGEST_<slug>_<YYYY-MM-DD>.md`） |
 | `all` | `all` | 项目里的全部 run，全部计划树 |
 
 `<N>d` 从今天往前 `N` 天起算，含端点。裸的 `<YYYY-MM-DD>` 表示"自该日期起"，含端点。一个参数如果既解析不成窗口、也解析不成计划名，就不要猜：列出最接近的计划候选并提问（规约 §5.2）。
@@ -37,22 +37,22 @@
 
 **解析增量窗：**
 
-- 已有 digest → 窗为 `(covers.through, 今天]`，起点开区间，这样上一份 digest 的最后一天不会被报两次。
+- 已有 digest → 窗为 `(covers.through, 今天]`，起点开区间以避免重复报告上一份 digest 最后一天已收录的 run——**外加**日期 `== covers.through`、但未出现在上一份序列 digest 的 `sources:` 中、或上次在其中记为 `provisional` 而如今已有当前有报告支撑的 `EXPT_ANALYSIS_<date>.md` 的 run。这样同一天晚些时候完成或分析的 run 绝不会被漏掉。
 - 根本没有 `wkdrs/digests/`，或里面没有 digest → 这是第一份 digest。窗为全部历史，文件记 `mode: incremental`，`covers.from: —`，`previous: —`。
 
 **推进它。** 只有覆盖区间**截止到今天**的 digest 才推进序列。具体说：
 
-- `incremental` 与 `<N>d` / `<YYYY-MM-DD>` 窗口都截止到今天 → 推进它。
-- `plan` 模式不设时间界，而且回溯性阅读不算进展 → 它把 `covers.through` 写成范围内最新的 run 日期，并且**不**成为下一次增量运行的续接点。
-- `all` 截止到今天并重建序列 → 推进它。
+- `incremental` 与 `<N>d` / `<YYYY-MM-DD>` 窗口都截止到今天 → 写入 `wkdrs/digests/EXPT_DIGEST_<YYYY-MM-DD>.md` 并推进它。
+- `plan` 模式不设时间界，而且回溯性阅读不算进展 → 写入 `wkdrs/digests/EXPT_DIGEST_<slug>_<YYYY-MM-DD>.md`（`<slug>` 为目标计划的 `<prefix>_<slug>`，避免覆盖同日序列 digest），把 `covers.through` 写成范围内最新的 run 日期，并且**不**成为下一次增量运行的续接点。
+- `all` 截止到今天并重建序列 → 写入 `wkdrs/digests/EXPT_DIGEST_<YYYY-MM-DD>.md` 并推进它。
 
 这条规则保护的是：**一次向后看的 digest 绝不能导致下一次增量运行漏掉工作。** 一份 `covers.through` 是旧日期的 `plan` 模式 digest 在取 max 时自然会被忽略——但如果某个家族的 run 全部在今天跑完，而今天又写了一份 `plan` 模式 digest，它就会污染上次覆盖到的日期。所以下一次增量运行取的是 **`mode` 为 `incremental`、`window` 或 `all` 的那些 digest 中**最新的 `covers.through`。
 
 ## 重叠与重跑
 
 - 两份 digest **可以**覆盖重叠的周期：为周五汇报写的 `7d` digest 并不会让周一那份增量 digest 失效。重叠是可见的，因为每份 digest 都写明了自己的窗口。
-- 同一天用同一个选择器再跑一次会**覆盖当天的文件**（规约 §4.3）。它不追加，也不生成 `_v2`。
-- 一个 run 出现在两份 digest 里是预期之内的，无需对账。绝不能发生的是一个 run **一份都没出现**——而这由上面的半开增量窗与 `plan` 模式豁免共同防住。
+- 同一天用同一个选择器再跑一次会**覆盖当天该目标的文件**（规约 §4.3：序列模式为 `EXPT_DIGEST_<YYYY-MM-DD>.md`，`plan` 模式为 `EXPT_DIGEST_<slug>_<YYYY-MM-DD>.md`）。它不追加，也不生成 `_v2`。
+- 一个 run 出现在两份 digest 里是预期之内的，无需对账。绝不能发生的是一个 run **一份都没出现**——而这由上面针对 `covers.through` 的同日 `sources:` 补收规则与 `plan` 模式独立文件名共同防住。
 
 ## Frontmatter 格式约定
 

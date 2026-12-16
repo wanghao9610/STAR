@@ -15,9 +15,9 @@ One `subagent` per area, run in parallel (none of them writes a file another sur
 | Scripts & tools | tools/, scripts/, shell files, notebooks | What is essential vs one-off cruft? |
 | Tests & docs | tests/, CI config, docs/ | What is covered? What can serve as a quick verification suite? |
 
-**Light mode** (repos under ~50 Python files — size only; a fresh clone is routinely 3–12× that, so provenance is not the test): collapse to a single pass over all areas — by one subagent or the main agent itself.
+**Light mode** (repos under ~50 Python files — size only; a fresh clone is routinely 3–12× that, so provenance is not the test): collapse to a single inline pass over all areas.
 
-## Return format per surveyor
+## Return format per area (local or delegated)
 
 - **Scope**: its area only, read-only; "do not modify, create, or delete any file."
 - **Return** (structured):

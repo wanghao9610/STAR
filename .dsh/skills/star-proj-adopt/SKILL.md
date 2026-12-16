@@ -64,11 +64,11 @@ From git log, the entrypoints, the output directories, and the README, assemble 
 
 #### Step S5: Confirmation point 2 — record the historical runs worth keeping
 
-List the prior runs — path, date, apparent output, and any visible logged metric. Apply an existing selection; if it does not settle the list, ask once via ask_user_question over the visible rows. Link each chosen run inside a new real `wkdrs/<run>/` and write a minimal reconstructed `EXEC_LOG.md` there from `assets/exec_log_reconstructed.md`; keep all others as inventory evidence and report the count omitted.
+List the prior runs — path, date, apparent output, and any visible logged metric. Apply an existing selection; if it does not settle the list, ask once via ask_user_question over the visible rows. Link each chosen run inside a new real `wkdrs/<run>/` and write a minimal reconstructed `EXEC_LOG.md` there from `assets/exec_log_reconstructed.md` (Chinese: `assets/exec_log_reconstructed_zh.md`); keep all others as inventory evidence and report the count omitted.
 
 #### Step S6: Write the record & route
 
-Write `metds/adopt.md` from `assets/adopt_template.md`. Then route, in order: `star-code-architect` for the architecture spec, `star-plan-coach` for the research plan, `star-plan-decomposer` for the leaves, and finally `star-proj-adopt backfill` to make the tree reflect what is already done.
+Write `metds/adopt.md` from `assets/adopt_template.md` (Chinese: `assets/adopt_template_zh.md`). Then route, in order: `star-code-architect` for the architecture spec, `star-plan-coach` for the research plan, `star-plan-decomposer` for the leaves, and finally `star-proj-adopt backfill` to make the tree reflect what is already done.
 
 ### Phase `backfill`
 
