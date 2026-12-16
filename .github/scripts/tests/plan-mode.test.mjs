@@ -93,17 +93,20 @@ test("plan mode refuses unsupported shell syntax and malformed arguments", () =>
 	]) assert.equal(isSafeCommand(command), false, command);
 });
 
-test("plan mode refuses delegates that can edit, in every dispatch shape", () => {
+test("plan mode refuses delegates that can edit or run unrestricted bash, in every dispatch shape", () => {
 	const agents = [
 		{ name: "star-collector", tools: ["read", "grep", "find", "ls", "bash"] },
 		{ name: "star-auditor", tools: ["read", "grep", "find", "ls"] },
 		{ name: "star-implementer", tools: ["read", "bash", "edit", "write"] },
 		{ name: "untyped" },
 	];
-	assert.deepEqual(writeCapableAgents({ agent: "star-collector" }, agents), []);
+	assert.deepEqual(writeCapableAgents({ agent: "star-auditor" }, agents), []);
+	assert.deepEqual(writeCapableAgents({ agent: "star-collector" }, agents), ["star-collector"]);
 	assert.deepEqual(writeCapableAgents({ agent: "star-implementer" }, agents), ["star-implementer"]);
 	assert.deepEqual(writeCapableAgents({ agent: "untyped" }, agents), ["untyped"]);
+	assert.deepEqual(writeCapableAgents({ tasks: [{ agent: "star-auditor" }, { agent: "star-collector" }] }, agents), ["star-collector"]);
 	assert.deepEqual(writeCapableAgents({ tasks: [{ agent: "star-auditor" }, { agent: "star-implementer" }] }, agents), ["star-implementer"]);
-	assert.deepEqual(writeCapableAgents({ chain: [{ agent: "star-collector" }, { agent: "untyped" }] }, agents), ["untyped"]);
+	assert.deepEqual(writeCapableAgents({ chain: [{ agent: "star-collector" }, { agent: "untyped" }] }, agents), ["star-collector", "untyped"]);
+	assert.deepEqual(writeCapableAgents({ chain: [{ agent: "star-auditor" }] }, agents), []);
 	assert.deepEqual(writeCapableAgents({ agent: "unknown" }, agents), []);
 });

@@ -182,7 +182,7 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 			if (writers.length > 0) {
 				return {
 					block: true,
-					reason: `Plan mode: ${writers.join(", ")} can edit files. Delegate to a read-only agent, or use /star-plan to disable plan mode first.`,
+					reason: `Plan mode: ${writers.join(", ")} can edit files or run unrestricted bash. Delegate to a read-only agent, or use /star-plan to disable plan mode first.`,
 				};
 			}
 			return;

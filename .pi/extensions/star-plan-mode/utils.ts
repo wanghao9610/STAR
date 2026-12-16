@@ -10,16 +10,18 @@ export interface SubagentInput {
 	chain?: { agent?: string }[];
 }
 
-// The agents a star_subagent call names that could edit files: an edit or write
-// tool in their roster, or no roster at all, which gives them pi's full default.
-// An unknown name is left to star_subagent, which reports it itself.
+// The agents a star_subagent call names that could edit files or run unrestricted
+// shell commands: an edit, write, or bash tool in their roster (a delegate runs
+// in its own pi process without plan mode's bash allowlist), or no roster at all,
+// which gives them pi's full default. An unknown name is left to star_subagent,
+// which reports it itself.
 export function writeCapableAgents(input: SubagentInput, agents: { name: string; tools?: string[] }[]): string[] {
 	const names = [input.agent, ...(input.tasks ?? []).map((t) => t.agent), ...(input.chain ?? []).map((s) => s.agent)]
 		.filter((name): name is string => typeof name === "string" && name.length > 0);
 	return [...new Set(names)].filter((name) => {
 		const agent = agents.find((a) => a.name === name);
 		if (!agent) return false;
-		return !agent.tools || agent.tools.some((tool) => tool === "edit" || tool === "write");
+		return !agent.tools || agent.tools.some((tool) => tool === "edit" || tool === "write" || tool === "bash");
 	});
 }
 

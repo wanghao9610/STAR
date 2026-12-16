@@ -25,12 +25,15 @@ import { fileURLToPath } from "node:url";
 
 const HOOKS_DIR = dirname(fileURLToPath(import.meta.url));
 
+const GUARD_PRECHECK = /git|execs\/(?:scpts|run\.sh)|\.await/;
+
 export default function (pi: ExtensionAPI) {
 	// The context message is injected at a prompt rather than at session start,
-	// because session_start cannot add to the conversation. Pending is set again
-	// on a model change so the provenance line that reaches the writing turn is
-	// the model actually writing.
-	let pending = true;
+	// because session_start cannot add to the conversation. Only modelPending is
+	// re-armed on a model switch so /model refreshes provenance without
+	// re-injecting the project-memory index.
+	let modelPending = true;
+	let memoryPending = true;
 	let injectedModel = "";
 
 	const hook = (name: string) => join(HOOKS_DIR, name);
@@ -55,23 +58,32 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	pi.on("session_start", async () => {
-		pending = true;
+		modelPending = true;
+		memoryPending = true;
 		injectedModel = "";
 	});
 
 	pi.on("model_select", async (event) => {
-		if (modelId(event.model) !== injectedModel) pending = true;
+		if (modelId(event.model) !== injectedModel) modelPending = true;
 	});
 
 	pi.on("before_agent_start", async (_event, ctx) => {
-		if (!pending) return;
-		pending = false;
-		injectedModel = modelId(ctx.model);
+		if (!modelPending && !memoryPending) return;
+		const needModel = modelPending;
+		const needMemory = memoryPending;
+		modelPending = false;
+		memoryPending = false;
+		if (needModel) injectedModel = modelId(ctx.model);
 
-		const parts = [
-			await context("star_model_id.sh", [injectedModel]),
-			await context("star_memory.sh"),
-		].filter((part) => part.length > 0);
+		const parts: string[] = [];
+		if (needModel) {
+			const modelPart = await context("star_model_id.sh", [injectedModel]);
+			if (modelPart.length > 0) parts.push(modelPart);
+		}
+		if (needMemory) {
+			const memoryPart = await context("star_memory.sh");
+			if (memoryPart.length > 0) parts.push(memoryPart);
+		}
 		if (parts.length === 0) return;
 
 		return {
@@ -85,6 +97,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_call", async (event, ctx) => {
 		if (!isToolCallEventType("bash", event)) return;
+		if (typeof event.input.command !== "string" || !GUARD_PRECHECK.test(event.input.command)) return;
 		// The guard declines by printing one reason and exiting non-zero; exit 0
 		// with no output is its "no decision", and so is a copy that would not run.
 		const { code, text } = await run(hook("star_commit_guard.sh"), [event.input.command, ctx.cwd], 60000);

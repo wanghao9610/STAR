@@ -40,8 +40,20 @@ case "${sid}" in
     marker_dir="${TMPDIR:-/tmp}/star-kimi-$(id -u)"
     marker="${marker_dir}/model_id_${sid}"
     # Already injected for this session → stay silent (exit 0, no stdout).
-    [ -e "$marker" ] && exit 0
-    mkdir -p "$marker_dir" 2>/dev/null && chmod 700 "$marker_dir" 2>/dev/null && : > "$marker" 2>/dev/null || true
+    if [ -d "$marker_dir" ] && [ -O "$marker_dir" ] && [ ! -L "$marker_dir" ]; then
+      if [ -f "$marker" ] && [ -O "$marker" ] && [ ! -L "$marker" ]; then
+        exit 0
+      fi
+    fi
+    if mkdir -p "$marker_dir" 2>/dev/null && chmod 700 "$marker_dir" 2>/dev/null && \
+       [ -d "$marker_dir" ] && [ -O "$marker_dir" ] && [ ! -L "$marker_dir" ]; then
+      tmp="$(mktemp "$marker_dir/.tmp.XXXXXX" 2>/dev/null)" || tmp=""
+      if [ -n "$tmp" ]; then
+        chmod 600 "$tmp" 2>/dev/null || true
+        mv -f -- "$tmp" "$marker" 2>/dev/null || rm -f -- "$tmp" 2>/dev/null || true
+      fi
+      find "$marker_dir" -maxdepth 1 -type f -mtime +7 -exec rm -f -- {} + 2>/dev/null || true
+    fi
     ;;
 esac
 

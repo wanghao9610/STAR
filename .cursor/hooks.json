@@ -3,7 +3,8 @@
   "hooks": {
     "beforeShellExecution": [
       {
-        "command": "./.cursor/hooks/star_commit_guard.sh"
+        "command": "./.cursor/hooks/star_commit_guard.sh",
+        "timeout": 60
       }
     ],
     "sessionStart": [

@@ -45,7 +45,8 @@ for row in "${hooks[@]}"; do
   fi
 
   if [ "$backed_up" = false ]; then
-    cp "$cfg" "$cfg.star-bak"
+    bak="$(mktemp "${cfg}.star-bak-$(date '+%Y%m%d-%H%M%S')-XXXXXX")"
+    cp -p "$cfg" "$bak"
     backed_up=true
   fi
 
@@ -67,5 +68,5 @@ if (( added == 0 )); then
   exit 0
 fi
 
-echo "  backup written to $cfg.star-bak"
+echo "  backup written to ${bak}"
 echo "  they now run in every STAR project — no per-project setup needed."

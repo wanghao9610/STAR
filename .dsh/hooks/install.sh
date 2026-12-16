@@ -41,7 +41,8 @@ mkdir -p "${home}"
 if grep -qE '^[[:space:]]*configPath:[[:space:]]*\./\.dsh/hooks\.json([[:space:]]|#|$)' "${patch}" 2>/dev/null; then
   echo "STAR's hook row is already registered in ${patch} — left alone."
 else
-  cp "${patch}" "${patch}.star-bak"
+  bak="$(mktemp "${patch}.star-bak-$(date '+%Y%m%d-%H%M%S')-XXXXXX")"
+  cp -p "${patch}" "${bak}"
   {
     printf '\n# --- STAR hooks (added by .dsh/hooks/install.sh) ---\n'
     printf '# configPath is relative on purpose: it resolves against the directory dsh was\n'
@@ -54,7 +55,7 @@ else
     printf '        configPath: ./.dsh/hooks.json\n'
   } >> "${patch}"
   echo "Registered the STAR hook bridge in ${patch}"
-  echo "  backup written to ${patch}.star-bak"
+  echo "  backup written to ${bak}"
   echo "  it now applies in every STAR project you launch dsh from — no per-project setup."
 fi
 

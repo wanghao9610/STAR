@@ -7,7 +7,8 @@
           {
             "type": "command",
             "command": ".codex/hooks/star_commit_guard.sh",
-            "statusMessage": "Checking the command against conventions §1 and §2"
+            "statusMessage": "Checking the command against conventions §1 and §2",
+            "timeout": 60
           }
         ]
       }

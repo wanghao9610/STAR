@@ -20,7 +20,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".dsh/hooks/star_commit_guard.sh"
+            "command": ".dsh/hooks/star_commit_guard.sh",
+            "timeout": 60
           }
         ]
       }

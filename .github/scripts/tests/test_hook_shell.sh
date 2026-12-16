@@ -273,16 +273,24 @@ scope: project
 verified: 2099-01-03
 summary: Must not parse.
 ---'
+write .star/memory/leading-rule.md '---
+type: insight
+scope: project
+verified: 2099-01-04
+---
+---
+After horizontal rule.'
 index=''
 for host in $hosts; do
     hook_path "$host" star_memory
-    case_ "$host lists shared and local memory with stale flags"
+    case_ "$host lists shared and local memory with stale flags and leading-rule consistency"
     run 0 '' "$hook" --list
     assert_contains 'Shared (.star/memory/):'
     assert_contains 'Machine-local (.star/memory/local/):'
     assert_contains "$summary"
     assert_contains 'Fallback body sentence.'
     assert_contains 'CRLF memory note.'
+    assert_contains '[leading-rule](leading-rule.md) — ---'
     assert_not_contains 'Must not parse.'
     assert_not_contains 'nofm.md'
     assert_contains '[stale: verify before relying on it]'
@@ -827,6 +835,212 @@ assert_contains '10 MB'
 case_ 'Pi guard without $2 reads the project root'
 run 0 '' "$hook" 'git commit -m big'
 assert_equal ''
+# All 9 harnesses guard execs/run.sh <run> launches while allowing info flags,
+# syntax checks, non-run light scripts, and non-git fast-path commands.
+for host in $hosts; do
+    hook_path "$host" star_commit_guard
+    for command_text in 'bash execs/run.sh run' 'bash execs/run.sh run.sh' \
+        'bash execs/run.sh execs/scpts/run.sh' 'bash execs/run.sh ./execs/scpts/run.sh' \
+        'timeout 12h bash ./execs/run.sh run'; do
+        case_ "$host guard declines unreviewed execs/run.sh launch: $command_text"
+        case "$host" in
+            cursor) expected=2; payload=$(star_json_object command "$command_text") ;;
+            pi) expected=1; payload='' ;;
+            agy) expected=0; payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"CommandLine",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); print json(r)' "$command_text") ;;
+            *) expected=0; payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); print json(r)' "$command_text") ;;
+        esac
+        [ "$host" = devin ] && expected=2
+        if [ "$host" = pi ]; then run "$expected" '' "$hook" "$command_text"
+        else run "$expected" "$payload" "$hook"; fi
+        case "$host" in
+            cursor) assert_json 'if(!(equal(at(r,".permission"),parse("\"deny\"")) && index(val(at(r,".agent_message")),"wkdrs/run/"))) exit 1' ;;
+            pi) assert_contains 'wkdrs/run/' ;;
+            agy) assert_json 'if(!(equal(at(r,".decision"),parse("\"deny\"")) && index(val(at(r,".reason")),"wkdrs/run/"))) exit 1' ;;
+            devin) assert_json 'if(!(equal(at(r,".decision"),parse("\"block\"")) && index(val(at(r,".reason")),"wkdrs/run/"))) exit 1' ;;
+            *) assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"deny\"")) && index(val(at(r,".hookSpecificOutput.permissionDecisionReason")),"wkdrs/run/"))) exit 1' ;;
+        esac
+    done
+    for command_text in 'bash execs/run.sh --check' 'bash execs/run.sh --env' \
+        'bash execs/run.sh --help' 'bash execs/run.sh --list' 'bash -n execs/run.sh run' \
+        'bash execs/run.sh light_helper' 'ls -la src/'; do
+        case_ "$host guard permits non-launch command: $command_text"
+        if [ "$host" = pi ]; then run 0 '' "$hook" "$command_text"
+        else
+            if [ "$host" = cursor ]; then payload=$(star_json_object command "$command_text")
+            elif [ "$host" = agy ]; then payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"CommandLine",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); print json(r)' "$command_text")
+            else payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); print json(r)' "$command_text"); fi
+            run 0 "$payload" "$hook"
+        fi
+        assert_equal ''
+    done
+done
+# Raw-input fast-path prefilter does not miss JSON-escaped slashes or \uXXXX escapes.
+hook_path claude star_commit_guard
+case_ 'Commit guard fast-path catches JSON-escaped execs\/run.sh'
+run 0 '{"tool_input":{"command":"bash execs\/run.sh run"}}' "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"deny\"")))) exit 1'
+case_ 'Commit guard fast-path catches \uXXXX-escaped git'
+run 0 '{"tool_input":{"command":"\u0067it add -A"}}' "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"deny\"")))) exit 1'
+# deny() reasons properly JSON-escape quotes/backslashes and strip control chars.
+esc_tree=$sandbox/esc-big
+git init -q "$esc_tree"
+dd if=/dev/zero of="$esc_tree/bad\"name\\x.bin" bs=1048576 count=11 2>/dev/null
+git -C "$esc_tree" add "bad\"name\\x.bin"
+for host in claude cursor agy devin kimi-code; do
+    hook_path "$host" star_commit_guard
+    case_ "$host guard JSON-escapes quotes and backslashes in oversize deny reason"
+    case "$host" in
+        cursor) expected=2; payload=$(star_json_object command 'git commit -m big' cwd "$esc_tree") ;;
+        agy) expected=0; payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"CommandLine",string("git commit -m big")); put(args,"Cwd",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); print json(r)' "$esc_tree") ;;
+        devin) expected=2; payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string("git commit -m big")); put(x,"workdir",string(a(1))); put(r,"tool_input",x); print json(r)' "$esc_tree") ;;
+        *) expected=0; payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string("git commit -m big")); put(r,"tool_input",x); put(r,"cwd",string(a(1))); print json(r)' "$esc_tree") ;;
+    esac
+    run "$expected" "$payload" "$hook"
+    case "$host" in
+        cursor) assert_json 'if(!index(val(at(r,".agent_message")),"bad\"name\\x.bin")) exit 1' ;;
+        agy|devin) assert_json 'if(!index(val(at(r,".reason")),"bad\"name\\x.bin")) exit 1' ;;
+        *) assert_json 'if(!index(val(at(r,".hookSpecificOutput.permissionDecisionReason")),"bad\"name\\x.bin")) exit 1' ;;
+    esac
+done
+# Unified relative-path handling in involve_core.sh and Antigravity reason wording.
+write .env 'INVOLVE=low'
+for host in claude devin qwen agy; do
+    hook_path "$host" star_involve_gate
+    for rel_ok in 'src/example.sh' './src/example.sh'; do
+        case_ "$host edit gate allows safe relative path $rel_ok"
+        if [ "$host" = agy ]; then
+            payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"Path",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); print json(r)' "$rel_ok")
+        else
+            payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); print json(r)' "$rel_ok")
+        fi
+        run 0 "$payload" "$hook"
+        case "$host" in
+            agy) assert_json 'if(!(equal(at(r,".decision"),parse("\"auto_approve\"")) && equal(at(r,".reason"),parse("\"involve=low\"")))) exit 1' ;;
+            devin) assert_json 'if(!(equal(at(r,".decision"),parse("\"approve\"")))) exit 1' ;;
+            *) assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"allow\"")))) exit 1' ;;
+        esac
+    done
+    for rel_bad in '.env' './.env' '../outside/a.txt' './../outside/a.txt'; do
+        case_ "$host edit gate leaves protected relative path $rel_bad undecided"
+        if [ "$host" = agy ]; then
+            payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"Path",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); print json(r)' "$rel_bad")
+        else
+            payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); print json(r)' "$rel_bad")
+        fi
+        run 0 "$payload" "$hook"
+        assert_equal ''
+    done
+done
+# bash_gate_core.sh wrapper-walk alignment: source/. and timeout duration regex.
+for host in claude devin; do
+    hook_path "$host" star_bash_gate
+    for red_cmd in 'source rm -f x' '. rm -f x' 'timeout 12h rm -rf build' 'timeout 0.5s git push origin main'; do
+        case_ "$host shell gate keeps prompt past aligned wrappers: $red_cmd"
+        payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); print json(r)' "$red_cmd")
+        run 0 "$payload" "$hook"
+        assert_equal ''
+    done
+    case_ "$host shell gate allows numbered script not matching timeout duration"
+    payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string("01_script.sh --flag")); put(r,"tool_input",x); print json(r)')
+    run 0 "$payload" "$hook"
+    if [ "$host" = devin ]; then
+        assert_json 'if(!(equal(at(r,".decision"),parse("\"approve\"")))) exit 1'
+    else
+        assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"allow\"")))) exit 1'
+    fi
+done
+# Hardened Devin & Kimi temp state files: reject symlinks on read, replace atomically, prune stale files.
+devin_state_dir="$TMPDIR/star-devin-involve-$(id -u)"
+mkdir -p "$devin_state_dir"
+printf 'high\n' > "$sandbox/symlink-target"
+ln -sf "$sandbox/symlink-target" "$devin_state_dir/dv-sym"
+printf 'high\n' > "$devin_state_dir/dv-stale"
+touch -t 202001010000 "$devin_state_dir/dv-stale"
+case_ 'Devin gate ignores symlinked state file on read'
+devin_gate star_involve_gate dv-sym
+assert_json 'if(!(equal(at(r,".decision"),parse("\"approve\"")))) exit 1'
+case_ 'Devin recorder replaces symlink atomically and prunes stale state files'
+devin_record dv-sym '/star-plan-executor 03 involve=high'
+assertions=$((assertions + 1))
+[ ! -L "$devin_state_dir/dv-sym" ] && [ -f "$devin_state_dir/dv-sym" ] || fail 'devin state symlink not replaced atomically'
+assertions=$((assertions + 1))
+[ ! -e "$devin_state_dir/dv-stale" ] || fail 'stale devin state file was not pruned'
+devin_gate star_involve_gate dv-sym
+assert_equal ''
+
+kimi_marker_dir="$TMPDIR/star-kimi-$(id -u)"
+mkdir -p "$kimi_marker_dir"
+ln -sf "$sandbox/symlink-target" "$kimi_marker_dir/memory_sym-sid"
+: > "$kimi_marker_dir/memory_stale-sid"
+touch -t 202001010000 "$kimi_marker_dir/memory_stale-sid"
+hook_path kimi-code star_memory
+case_ 'Kimi memory ignores symlinked marker, replaces atomically, and prunes stale markers'
+run 0 '{"session_id":"sym-sid"}' "$hook"
+assert_contains "$summary"
+assertions=$((assertions + 1))
+[ ! -L "$kimi_marker_dir/memory_sym-sid" ] && [ -f "$kimi_marker_dir/memory_sym-sid" ] || fail 'kimi marker symlink not replaced atomically'
+assertions=$((assertions + 1))
+[ ! -e "$kimi_marker_dir/memory_stale-sid" ] || fail 'stale kimi marker was not pruned'
+# .dsh/hooks/install.sh and .kimi-code/hooks/install.sh execution & timestamped backup tests.
+dsh_home="$sandbox/dsh-home"
+mkdir -p "$dsh_home/profiles/default"
+printf '# existing dsh patch\n' > "$dsh_home/cordis.patch.yml"
+case_ 'DSH install.sh registers bridge and writes a timestamped backup'
+data=$(DSH_HOME="$dsh_home" "$BASH" "$repo/.dsh/hooks/install.sh" 2>"$sandbox/stderr") || fail "dsh install failed: $(cat "$sandbox/stderr")"
+assert_contains 'Registered the STAR hook bridge'
+assert_contains 'cordis.patch.yml.star-bak-'
+assertions=$((assertions + 1))
+grep -qF './.dsh/hooks.json' "$dsh_home/cordis.patch.yml" || fail 'dsh install missing configPath'
+assertions=$((assertions + 1))
+[ "$(find "$dsh_home" -maxdepth 1 -name 'cordis.patch.yml.star-bak-*' | wc -l | tr -d ' ')" = 1 ] || fail 'dsh install expected 1 timestamped backup'
+case_ 'DSH install.sh is idempotent on re-run'
+data=$(DSH_HOME="$dsh_home" "$BASH" "$repo/.dsh/hooks/install.sh" 2>"$sandbox/stderr") || fail "dsh re-install failed: $(cat "$sandbox/stderr")"
+assert_contains 'already registered'
+assertions=$((assertions + 1))
+[ "$(grep -cF './.dsh/hooks.json' "$dsh_home/cordis.patch.yml")" = 1 ] || fail 'dsh install duplicated entry'
+assertions=$((assertions + 1))
+[ "$(find "$dsh_home" -maxdepth 1 -name 'cordis.patch.yml.star-bak-*' | wc -l | tr -d ' ')" = 1 ] || fail 'dsh re-install created extra backup'
+
+kimi_install_home="$sandbox/kimi-install"
+mkdir -p "$kimi_install_home"
+printf 'default_model = "kimi-k2"\n' > "$kimi_install_home/config.toml"
+case_ 'Kimi install.sh registers all three hooks and writes a timestamped backup'
+data=$(KIMI_CODE_HOME="$kimi_install_home" "$BASH" "$repo/.kimi-code/hooks/install.sh" 2>"$sandbox/stderr") || fail "kimi install failed: $(cat "$sandbox/stderr")"
+assert_contains 'config.toml.star-bak-'
+for s in star_model_id.sh star_memory.sh star_commit_guard.sh; do
+    assertions=$((assertions + 1))
+    grep -qF ".kimi-code/hooks/$s" "$kimi_install_home/config.toml" || fail "kimi install missing $s"
+done
+assertions=$((assertions + 1))
+[ "$(find "$kimi_install_home" -maxdepth 1 -name 'config.toml.star-bak-*' | wc -l | tr -d ' ')" = 1 ] || fail 'kimi install expected 1 timestamped backup'
+case_ 'Kimi install.sh is idempotent on re-run'
+data=$(KIMI_CODE_HOME="$kimi_install_home" "$BASH" "$repo/.kimi-code/hooks/install.sh" 2>"$sandbox/stderr") || fail "kimi re-install failed: $(cat "$sandbox/stderr")"
+assert_contains 'Nothing to do'
+assertions=$((assertions + 1))
+[ "$(grep -cF '[[hooks]]' "$kimi_install_home/config.toml")" = 3 ] || fail 'kimi install duplicated [[hooks]]'
+case_ 'Kimi install.sh adds missing hooks without overwriting prior timestamped backups'
+printf 'default_model = "kimi-k2"\n[[hooks]]\nevent = "UserPromptSubmit"\ncommand = ".kimi-code/hooks/star_model_id.sh"\ntimeout = 10\n' > "$kimi_install_home/config.toml"
+data=$(KIMI_CODE_HOME="$kimi_install_home" "$BASH" "$repo/.kimi-code/hooks/install.sh" 2>"$sandbox/stderr") || fail "kimi partial install failed: $(cat "$sandbox/stderr")"
+assert_contains 'already registered'
+assert_contains 'Registered STAR project-memory hook'
+assert_contains 'Registered STAR commit guard'
+assertions=$((assertions + 1))
+[ "$(find "$kimi_install_home" -maxdepth 1 -name 'config.toml.star-bak-*' | wc -l | tr -d ' ')" = 2 ] || fail 'kimi partial install overwrote prior backup'
+# Qwen permissions.allow covers the newer read-only scripts, and commit-guard configs declare 60s timeout.
+case_ 'Qwen settings.json allows newer read-only helper scripts'
+for script_name in validate.sh findings.sh review_state.sh source_state.sh; do
+    assertions=$((assertions + 1))
+    grep -qF "$script_name" "$repo/.qwen/settings.json" || fail "qwen settings.json missing allow entry for $script_name"
+done
+case_ 'Hook configs declare explicit 60s commit-guard timeout'
+for cfg in "$repo/.claude/settings.json" "$repo/.codex/hooks.json" "$repo/.cursor/hooks.json" \
+           "$repo/.dsh/hooks.json" "$repo/.agents/hooks.json" "$repo/.devin/hooks.v1.json"; do
+    assertions=$((assertions + 1))
+    grep -qE '"timeout"[[:space:]]*:[[:space:]]*60' "$cfg" || fail "$cfg missing 60s timeout"
+done
+assertions=$((assertions + 1))
+grep -qE '"timeout"[[:space:]]*:[[:space:]]*60000' "$repo/.qwen/settings.json" || fail '.qwen/settings.json missing 60000ms timeout'
 case_ 'Payload commands were never executed'
 assertions=$((assertions + 1))
 [ ! -e "$project/payload-executed" ] || fail 'hook executed payload text'

@@ -13,7 +13,17 @@
       "Bash(bash .qwen/skills/star-plan-reviser/scripts/scan.sh)",
       "Bash(bash .qwen/skills/star-plan-reviser/scripts/scan.sh *)",
       "Bash(bash .qwen/skills/star-metd-summarize/scripts/scan.sh)",
-      "Bash(bash .qwen/skills/star-metd-summarize/scripts/scan.sh *)"
+      "Bash(bash .qwen/skills/star-metd-summarize/scripts/scan.sh *)",
+      "Bash(bash .qwen/skills/star-flow-status/scripts/validate.sh)",
+      "Bash(bash .qwen/skills/star-flow-status/scripts/validate.sh *)",
+      "Bash(bash .qwen/skills/star-flow-status/scripts/findings.sh *)",
+      "Bash(bash .qwen/skills/star-code-reviewer/scripts/review_state.sh *)",
+      "Bash(bash .qwen/skills/star-flow-status/scripts/source_state.sh *)",
+      "Bash(bash .agents/skills/star-flow-status/scripts/validate.sh)",
+      "Bash(bash .agents/skills/star-flow-status/scripts/validate.sh *)",
+      "Bash(bash .agents/skills/star-flow-status/scripts/findings.sh *)",
+      "Bash(bash .agents/skills/star-code-reviewer/scripts/review_state.sh *)",
+      "Bash(bash .agents/skills/star-flow-status/scripts/source_state.sh *)"
     ]
   },
   "hooks": {

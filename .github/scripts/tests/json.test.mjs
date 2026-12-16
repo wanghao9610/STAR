@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -84,4 +87,93 @@ test("star_json_models ignores empty model strings and star_json_invocations ign
     );
     assert.equal(invocations.status, 0, invocations.stderr);
     assert.equal(invocations.stdout.trim(), "");
+});
+
+test("readstring and quote handle large heavily escaped strings in linear time across 4 KB chunk boundaries", () => {
+    // Include quotes, backslashes, newlines, tabs, BMP Unicode, and surrogate pairs,
+    // plus an escape positioned right across the 4096-byte chunk boundary.
+    const boundary = "a".repeat(4094) + '\\"\\n\\u4e2d\\ud83d\\ude00';
+    const repeated = 'line \\"quoted\\" \\\\ slash\\t\\n'.repeat(4000);
+    const rawJson = `{"boundary":"${boundary}","big":"${repeated}"}`;
+    const expected = JSON.parse(rawJson);
+
+    const t0 = performance.now();
+    const result = run(rawJson);
+    const elapsed = performance.now() - t0;
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), expected);
+    assert.ok(elapsed < 5000, `large escaped string round-trip took ${elapsed.toFixed(1)}ms`);
+});
+
+test("star_json_models and star_json_invocations reverse-scan files identically to forward fallback", () => {
+    const dir = mkdtempSync(join(tmpdir(), "star-json-rev-"));
+    try {
+        // 1. Models transcript with trailing empty/synthetic/sidechain/noise lines + no final newline.
+        const modelFile = join(dir, "models.jsonl");
+        const modelLines = [
+            '{"type":"assistant","message":{"model":"claude-old"}}',
+            ...Array.from({ length: 200 }, (_, i) => JSON.stringify({ type: "user", message: { content: `noise ${i} "model"` } })),
+            '{"type":"assistant","message":{"model":"claude-live"}}',
+            '{"type":"assistant","isSidechain":true,"message":{"model":"delegate-ignored"}}',
+            '{"type":"assistant","message":{"model":"<synthetic>"}}',
+            '{"type":"assistant","message":{"model":""}}',
+        ];
+        writeFileSync(modelFile, modelLines.join("\n") + "\n");
+
+        const modelRev = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_models claude false < "$2"', "_", helper, modelFile], { encoding: "utf8" });
+        const modelFwd = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_models claude false < "$2"', "_", helper, modelFile], { encoding: "utf8" });
+        const modelPipe = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; cat "$2" | star_json_models claude false', "_", helper, modelFile], { encoding: "utf8" });
+        for (const r of [modelRev, modelFwd, modelPipe]) {
+            assert.equal(r.status, 0, r.stderr);
+            assert.equal(r.stdout.trim(), "claude-live");
+        }
+
+        // 2. Models file without trailing newline (both merged JSON objects and partial tail).
+        const noNlFile = join(dir, "models-nonl.jsonl");
+        writeFileSync(noNlFile, '{"type":"assistant","model":"qwen-1"}\n{"type":"assistant","model":"qwen-2"}');
+        const noNlRes = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_models qwen < "$2"', "_", helper, noNlFile], { encoding: "utf8" });
+        assert.equal(noNlRes.status, 0, noNlRes.stderr);
+        assert.equal(noNlRes.stdout.trim(), "qwen-2");
+
+        const partialTailFile = join(dir, "models-partial.jsonl");
+        writeFileSync(partialTailFile, '{"type":"assistant","model":"qwen-valid"}\npartial truncated line');
+        const partialRes = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_models qwen < "$2"', "_", helper, partialTailFile], { encoding: "utf8" });
+        assert.equal(partialRes.status, 0, partialRes.stderr);
+        assert.equal(partialRes.stdout.trim(), "qwen-valid");
+
+        // 3. Invocations: multiple Skill tool_use blocks on one assistant line -> last matching block wins.
+        const multiSkillFile = join(dir, "inv-multi.jsonl");
+        writeFileSync(multiSkillFile, [
+            '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>01 involve=high</command-args>"}}',
+            '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"star-auto","args":"01 involve=low"}},{"type":"tool_use","name":"Skill","input":{"skill":"star-plan-executor","args":"01 involve=medium"}}]}}',
+            '{"type":"assistant","message":{"content":[{"type":"text","text":"noise command-name Skill"}]}}',
+        ].join("\n") + "\n");
+        const multiRev = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations < "$2"', "_", helper, multiSkillFile], { encoding: "utf8" });
+        const multiFwd = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_invocations < "$2"', "_", helper, multiSkillFile], { encoding: "utf8" });
+        assert.equal(multiRev.status, 0, multiRev.stderr);
+        assert.equal(multiRev.stdout.trim(), "01 involve=medium");
+        assert.equal(multiFwd.stdout.trim(), "01 involve=medium");
+
+        // 4. Invocations: later bare STAR command with empty args stops reverse scan instead of leaking earlier involve=low.
+        const resetFile = join(dir, "inv-reset.jsonl");
+        writeFileSync(resetFile, [
+            '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>01 involve=low</command-args>"}}',
+            '{"type":"user","message":{"content":"<command-name>/star-flow-status</command-name><command-args></command-args>"}}',
+        ].join("\n") + "\n");
+        const resetRev = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations < "$2"', "_", helper, resetFile], { encoding: "utf8" });
+        const resetFwd = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_invocations < "$2"', "_", helper, resetFile], { encoding: "utf8" });
+        assert.equal(resetRev.status, 0, resetRev.stderr);
+        assert.equal(resetRev.stdout.trim(), "");
+        assert.equal(resetFwd.stdout.trim(), "");
+
+        // 5. star_json_context explicit devin case.
+        const devinCtx = spawnSync("bash", ["-c", 'source "$1"; star_json_context devin SessionStart "hello devin"', "_", helper], { encoding: "utf8" });
+        assert.equal(devinCtx.status, 0, devinCtx.stderr);
+        assert.deepEqual(JSON.parse(devinCtx.stdout), {
+            hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: "hello devin" },
+        });
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
