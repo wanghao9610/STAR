@@ -70,7 +70,7 @@ hooks() {
         fi
     done
 }
-snapshot() { (cd "$project" && find . -type f -exec cksum {} \; | LC_ALL=C sort); }
+snapshot() { (cd "$project" && find . -type f -exec cksum {} + | LC_ALL=C sort); }
 
 reset_case; record
 before=$(snapshot); check; [[ $(snapshot) == "$before" ]] || fail 'check wrote files'
@@ -213,4 +213,46 @@ reset_case
 /bin/bash "$project/$HELPER" --root "$project" record "wkdrs/$RUN" "$REPORT" --path code
 /bin/bash "$project/$HELPER" --root "$project" check "$RUN"
 note 'system Bash optional plan scope'
+
+# Explicit non-markdown reproduction config files inside wkdrs/<run>/ are allowed,
+# while markdown files, REVIEW_STATE.md, .await* markers, and wkdrs/ directories stay rejected.
+reset_case
+write "wkdrs/$RUN/config.yaml" $'lr: 0.001\n'
+write "wkdrs/$RUN/configs/train.json" $'{"epochs":10}\n'
+helper record "$RUN" "$REPORT" --path code --path "wkdrs/$RUN/config.yaml" --path "wkdrs/$RUN/configs/train.json" --plan "$PLAN"
+check
+write "wkdrs/$RUN/config.yaml" $'lr: 0.01\n'
+check 'source/config scope changed'
+note 'non-markdown reproduction config files inside wkdrs/<run>/ are hashed and monitored'
+
+reset_case
+write "wkdrs/$RUN/configs/train.json" $'{"epochs":10}\n'
+write "wkdrs/$RUN/.await" 'marker'
+write "wkdrs/results/table.json" '{}'
+for bad_path in \
+    "wkdrs" \
+    "wkdrs/$RUN" \
+    "wkdrs/$RUN/configs" \
+    "wkdrs/$RUN/EXEC_LOG.md" \
+    "wkdrs/$RUN/CODE_REVIEW_2026-10-21.md" \
+    "wkdrs/$RUN/REVIEW_STATE.md" \
+    "wkdrs/$RUN/.await" \
+    "wkdrs/$RUN/.await.exit" \
+    "wkdrs/results/table.json"; do
+    if helper record "$RUN" "$REPORT" --path code --path "$bad_path" >"$TMP_DIR/result"; then
+        fail "disallowed wkdrs path accepted: $bad_path"
+    fi
+    grep -q 'invalid source/config scope' "$TMP_DIR/result" || fail "missing diagnostic for $bad_path"
+done
+note 'wkdrs directories, markdown, REVIEW_STATE.md, .await*, and reserved wkdrs dirs rejected'
+
+# Batched directory scope_hash handles multiple files, spaces, quotes, and symlinks accurately.
+reset_case
+for i in 1 2 3 4 5; do write "code/mod $i.sh" "echo $i"; done
+write 'code/"quoted".sh' 'echo q'
+ln -s "$project/code/mod 1.sh" "$project/code/link.sh"
+record; check
+write 'code/"quoted".sh' 'echo changed'
+check 'source/config scope changed'
+note 'batched directory scope_hash covers spaces, quotes, and file symlinks'
 printf 'PASS review state: %s cases\n' "$cases"

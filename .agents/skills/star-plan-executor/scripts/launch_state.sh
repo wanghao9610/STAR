@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Record launch identity and executor receipts; never execute recorded argv.
 # Requires Bash 3.2+, awk, flock (Linux) or shlock (macOS), and Unix utilities.
-# Same-directory rename protects metadata from partial writes; sync flushes
-# writes before cleanup. This is not a per-file/per-directory fsync guarantee.
+# Same-directory temp+mv protects metadata and EXEC_LOG updates from partial
+# writes without calling global sync (which stalls shared mounts).
 # flock releases on process death; shlock reclaims dead local PIDs. PID reuse
 # conservatively reports busy. shlock is for a local filesystem, not shared NFS.
 set -e
@@ -37,14 +37,13 @@ trap 'exit 2' HUP INT TERM
 trap '[ $? -eq 86 ] && exit 2; fail "operation failed; preserve launch evidence and inspect filesystem permissions"' ERR
 
 now() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
-lexical_absolute() {
-    local value=$1
-    case "$value" in /*) ;; *) value="$PWD_PHYSICAL/$value" ;; esac
-    star_json_new 'n=split(a(1),parts,"/"); path=""; for(i=1;i<=n;i++) { if(parts[i]=="" || parts[i]==".") continue; if(parts[i]=="..") sub("/[^/]*$","",path); else path=path "/" parts[i] }; print (path=="" ? "/" : path)' "$value"
-}
+# Resolve ancestor directory symlinks across all path arguments; when deref_last=0
+# (used for --output / --verified-output), preserve the final component's lexical
+# symlink identity so newly created or retargeted output symlinks stay bound.
 real_absolute() {
-    local value=$1 resolved='' component rest target count=0
+    local value=$1 deref_last=${2:-1} resolved='' component rest target count=0
     case "$value" in /*) ;; *) value="$PWD_PHYSICAL/$value" ;; esac
+    while [ "$value" != / ] && [ "${value%/}" != "$value" ]; do value=${value%/}; done
     rest=${value#/}
     while [ -n "$rest" ]; do
         case "$rest" in */*) component=${rest%%/*}; rest=${rest#*/} ;; *) component=$rest; rest= ;; esac
@@ -52,7 +51,7 @@ real_absolute() {
             ''|.) continue ;;
             ..) resolved=${resolved%/*}; continue ;;
         esac
-        if [ -L "$resolved/$component" ]; then
+        if [ -L "$resolved/$component" ] && { [ "$deref_last" -ne 0 ] || [ -n "$rest" ]; }; then
             count=$((count + 1))
             [ "$count" -le 40 ] || fail 'too many symbolic links in path'
             target=$(readlink "$resolved/$component")
@@ -70,7 +69,6 @@ atomic_write() {
     printf '%s\n' "$content" > "$temp_write"
     mv -f "$temp_write" "$path"
     temp_write=
-    sync
 }
 # Shared field validation is applied to every receipt, including historical
 # receipts. It validates the record, never the continued existence of evidence.
@@ -193,7 +191,7 @@ prepare)
     [ ! -e "$run/.await" ] && [ ! -e "$run/.await.exit" ] || fail 'uncollected launch state exists; executor must acknowledge it before another attempt'
     [ "${#command_argv[@]}" -gt 0 ] && [ "${#outputs[@]}" -gt 0 ] && [ -n "$log_arg" ] && [[ "$pid" =~ ^[0-9]+$ ]] || fail 'exact command argv, positive wrapper PID, log, outputs, and explicit versions are required'
     normalized=()
-    for value in "${outputs[@]}"; do normalized+=("$(lexical_absolute "$value")"); done
+    for value in "${outputs[@]}"; do normalized+=("$(real_absolute "$value" 0)"); done
     output_json=$(star_json_new 'r=array(); for(i=1;i<=ENVIRON["STAR_JSON_ARG_COUNT"];i++) { x=string(a(i)); if(!contains(r,x)) add(r,x) }; print json(r)' "${normalized[@]}")
     argv_json=$(star_json_new 'r=array(); for(i=1;i<=ENVIRON["STAR_JSON_ARG_COUNT"];i++) add(r,string(a(i))); print json(r)' "${command_argv[@]}")
     attempt=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
@@ -230,7 +228,7 @@ acknowledge)
     [ "$(printf '%s\n' "$state" | star_json_get attempt)" = "$attempt" ] || fail 'attempt does not match active launch'
     event=$(read_exit "$attempt")
     normalized=()
-    for value in "${verified[@]}"; do normalized+=("$(lexical_absolute "$value")"); done
+    for value in "${verified[@]}"; do normalized+=("$(real_absolute "$value" 0)"); done
     verified_json=$(star_json_new 'r=array(); for(i=1;i<=ENVIRON["STAR_JSON_ARG_COUNT"];i++) add(r,string(a(i))); print json(sorted(r,"",1))' "${normalized[@]}")
     launch_json 's=parse(a(1)); if(!subset(r,get(s,"outputs"))) exit 1' "$state" <<<"$verified_json" >/dev/null || fail 'verified output does not belong to this attempt'
     launch_json 's=parse(a(1)); e=parse(a(2)); if(field(e,"exit_code")+0==0 && !equal(r,sorted(get(s,"outputs"),"",0))) exit 1' "$state" "$event" <<<"$verified_json" >/dev/null || fail 'successful exit requires every expected output to be explicitly verified'
@@ -240,8 +238,11 @@ acknowledge)
     if command -v sha256sum >/dev/null 2>&1; then hash=$(sha256sum < "$evidence"); else hash=$(shasum -a 256 < "$evidence"); fi
     hash=${hash%% *}
     receipt=$(star_json_new 's=parse(a(1)); e=parse(a(2)); r=merge(s,e); put(r,"collected_at",string(a(3))); put(r,"result",string(field(e,"exit_code")+0==0 ? "collected" : "failed")); put(r,"verified_outputs",parse(a(4))); put(r,"verification_evidence",string(a(5))); put(r,"evidence_sha256",string(a(6))); print json(r)' "$state" "$event" "$(now)" "$verified_json" "$evidence" "$hash")
-    printf '\n### Launch collection %s\n\n```star-launch-receipt\n%s\n```\n' "$attempt" "$receipt" >> "$run/EXEC_LOG.md"
-    sync
+    temp_write=$(mktemp "$run/.exec-log.XXXXXX")
+    cp -p -- "$run/EXEC_LOG.md" "$temp_write"
+    printf '\n### Launch collection %s\n\n```star-launch-receipt\n%s\n```\n' "$attempt" "$receipt" >> "$temp_write"
+    mv -f -- "$temp_write" "$run/EXEC_LOG.md"
+    temp_write=
     cleanup "$receipt"
     star_json_new 'r=object(); put(r,"status",string(a(1))); put(r,"receipt",parse(a(2))); print json(r)' "acknowledged" "$receipt"
     ;;

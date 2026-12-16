@@ -34,7 +34,7 @@ assert() {
     printf '%s\n' "$data" | star_json_eval "$1" >/dev/null || fail "$1"
 }
 snapshot() {
-    { find "$root" -print; find "$root" -type f -exec cksum {} \;; find "$root" -type l -exec readlink {} \;; } | LC_ALL=C sort | cksum
+    { find "$root" -print; find "$root" -type f -exec cksum {} +; find "$root" -type l -exec readlink {} \;; } | LC_ALL=C sort | cksum
 }
 check_cli() {
     local expected=$1 before after status=0
@@ -385,4 +385,45 @@ for option in -h --help; do
     [ "$status" -eq 0 ] || fail "help exited $status"
     case "$data" in 'Usage: findings.sh '*) ;; *) fail 'missing help usage' ;; esac
 done
+# 34. LC_ALL=C UTF-8 section 4 heading matches exact punctuation without false byte-class matches.
+fixture
+for heading in '## 4、偏差' '## 4：偏差' '## 4．偏差' '## 4）偏差'; do
+    write review.md "$heading
+
+| finding_id | source_log | disposition | decision | evidence |
+| --- | --- | --- | --- | --- |
+| run:PF1 | \`$log\` | resolved | Revise objective | \`metds/evidence.md\` |"
+    check 0 review.md
+    assert 'if(!equal(r,parse("{\"open\":[],\"resolved\":[\"run:PF1\"],\"unknowns\":[]}"))) exit 1'
+done
+# Fullwidth '(' (0xEF 0xBC 0x88) shares leading bytes with '：'/'．'/'）' and must NOT match.
+write false-heading.md "## 4（无关章节）
+
+| finding_id | source_log | disposition | decision | evidence |
+| --- | --- | --- | --- | --- |
+| run:PF1 | \`$log\` | resolved | Revise objective | \`metds/evidence.md\` |"
+check 0 false-heading.md
+assert 'if(!equal(r,parse("{\"open\":[\"run:PF1\"],\"resolved\":[],\"unknowns\":[]}"))) exit 1'
+# 35. Star bullets (*) and -- / : / ： separators are accepted in EXEC_LOG origins.
+fixture
+write "$log" "## Notes
+* **Plan-level finding** \`run:PF1\` -- revise with double dash
+* **Plan-level finding** \`run:PF2\`: revise with ascii colon
+- **方向性信号** \`run:PF3\`：中文冒号分隔"
+write review.md "$header
+| run:PF1 | \`$log\` | resolved | D1 | \`metds/evidence.md\` |
+| run:PF2 | \`$log\` | resolved | D2 | \`metds/evidence.md\` |
+| run:PF3 | \`$log\` | deferred | D3 | \`metds/evidence.md\` |"
+check 0 review.md
+assert 'if(!equal(r,parse("{\"open\":[\"run:PF3\"],\"resolved\":[\"run:PF1\",\"run:PF2\"],\"unknowns\":[]}"))) exit 1'
+# 36. Escaped pipes (\|) and inline-code pipes (`a | b`) inside table cells stay in one cell.
+fixture
+write "$log" "## Notes
+- **Plan-level finding** \`run:PF1\` — escaped pipe test
+- **Plan-level finding** \`run:PF2\` — inline code pipe test"
+write review.md "$header
+| run:PF1 | \`$log\` | resolved | Use A \| B fallback | \`metds/evidence.md\` |
+| run:PF2 | \`$log\` | resolved | Compare \`cmd1 | cmd2\` vs baseline | \`metds/evidence.md\` |"
+check 0 review.md
+assert 'if(!equal(r,parse("{\"open\":[],\"resolved\":[\"run:PF1\",\"run:PF2\"],\"unknowns\":[]}"))) exit 1'
 printf 'PASS: %s cases, %s assertions\n' "$cases" "$assertions"

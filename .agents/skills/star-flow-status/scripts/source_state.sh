@@ -48,10 +48,103 @@ while [[ $# -gt 0 ]]; do
     esac
     shift 2
 done
-case "$kind:$artifact" in
-    analysis:wkdrs/*/EXPT_ANALYSIS_*.md|results:wkdrs/results/results*.md|method:metds/overview.md|method:metds/dataset.md|method:metds/framework.md|method:metds/training.md|method:metds/evaluation.md|environment:wkdrs/env_*/ENV_REPORT.md|analysis-exemption:wkdrs/*/EXEC_LOG.md) ;;
-    *) unknown 'artifact path does not match its kind' ;;
-esac
+artifact_matches_kind() {
+    local owner
+    case "$kind" in
+        analysis)
+            [[ $artifact =~ ^wkdrs/(dropped/)?([^/]+)/EXPT_ANALYSIS_[^/]+\.md$ ]] || return 1
+            owner=${BASH_REMATCH[2]}
+            case "$owner" in dropped|reviews|results|digests|release|env_*|ideas_*|refs_*) return 1 ;; esac ;;
+        results)
+            [[ $artifact =~ ^wkdrs/results/results[^/]*\.md$ ]] ;;
+        method)
+            case "$artifact" in
+                metds/overview.md|metds/dataset.md|metds/framework.md|metds/training.md|metds/evaluation.md) return 0 ;;
+                *) return 1 ;;
+            esac ;;
+        environment)
+            [[ $artifact =~ ^wkdrs/env_[^/]+/ENV_REPORT\.md$ ]] ;;
+        analysis-exemption)
+            [[ $artifact =~ ^wkdrs/(dropped/)?([^/]+)/EXEC_LOG\.md$ ]] || return 1
+            owner=${BASH_REMATCH[2]}
+            case "$owner" in dropped|reviews|results|digests|release|env_*|ideas_*|refs_*) return 1 ;; esac ;;
+        *) return 1 ;;
+    esac
+}
+artifact_matches_kind || unknown 'artifact path does not match its kind'
+
+# Match findings.sh's live <-> dropped/ path equivalence across the four drop-owned layouts.
+alternate_drop_path() {
+    local p=$1 prefix remainder owner alternate
+    case "$p" in
+        metds/plans/*) prefix=metds/plans/ ;;
+        wkdrs/*) prefix=wkdrs/ ;;
+        tasks/*) prefix=tasks/ ;;
+        execs/scpts/*) prefix=execs/scpts/ ;;
+        *) return 1 ;;
+    esac
+    remainder=${p#"$prefix"}
+    case "$remainder" in
+        dropped/*) remainder=${remainder#dropped/}; alternate=$prefix$remainder ;;
+        *) alternate=${prefix}dropped/$remainder ;;
+    esac
+    owner=${remainder%%/*}
+    case "$prefix" in
+        metds/plans/) [[ $remainder =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*_plan\.md$ ]] || return 1 ;;
+        execs/scpts/) [[ $remainder =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*\.sh$ ]] || return 1 ;;
+        *) [[ $owner =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || return 1 ;;
+    esac
+    [[ $owner != dropped ]] || return 1
+    if [[ $prefix == wkdrs/ ]]; then
+        case "$owner" in reviews|results|digests|release|env_*|ideas_*|refs_*) return 1 ;; esac
+    fi
+    printf '%s\n' "$alternate"
+}
+# Component-wise symlink resolution verifying fallback paths stay inside $root.
+within_root() {
+    local pending=$1 part base=$root target hops=0
+    while [[ -n $pending ]]; do
+        case "$pending" in
+            */*) part=${pending%%/*}; pending=${pending#*/} ;;
+            *) part=$pending; pending='' ;;
+        esac
+        case "$part" in
+            ''|.) continue ;;
+            ..) base=${base%/*}; [[ -n $base ]] || base=/ ;;
+            *)
+                if [[ $base == / ]]; then base=/$part; else base=$base/$part; fi
+                if [[ -L $base ]]; then
+                    hops=$((hops + 1)); [[ $hops -le 40 ]] || return 1
+                    target=$(readlink "$base") || return 1
+                    base=${base%/*}; [[ -n $base ]] || base=/
+                    if [[ -n $pending ]]; then pending=$target/$pending; else pending=$target; fi
+                    case "$pending" in /*) base=/; pending=${pending#/} ;; esac
+                fi ;;
+        esac
+    done
+    [[ $root == / || $base == "$root" || $base == "$root/"* ]]
+}
+
+# Shared AWK helper for canonical live <-> dropped/ path equivalence.
+DROP_KEY_AWK='
+function drop_key(p,    prefix, rem, owner) {
+    if (index(p, "metds/plans/") == 1) prefix = "metds/plans/"
+    else if (index(p, "wkdrs/") == 1) prefix = "wkdrs/"
+    else if (index(p, "tasks/") == 1) prefix = "tasks/"
+    else if (index(p, "execs/scpts/") == 1) prefix = "execs/scpts/"
+    else return p
+    rem = substr(p, length(prefix) + 1)
+    if (index(rem, "dropped/") != 1) return p
+    rem = substr(rem, 9)
+    owner = rem; sub(/\/.*/, "", owner)
+    if (prefix == "metds/plans/") { if (rem !~ /^[A-Za-z0-9][A-Za-z0-9_.-]*_plan\.md$/) return p }
+    else if (prefix == "execs/scpts/") { if (rem !~ /^[A-Za-z0-9][A-Za-z0-9_.-]*\.sh$/) return p }
+    else { if (owner !~ /^[A-Za-z0-9][A-Za-z0-9_.-]*$/) return p }
+    if (owner == "dropped") return p
+    if (prefix == "wkdrs/" && owner ~ /^(reviews|results|digests|release|env_.*|ideas_.*|refs_.*)$/) return p
+    return prefix rem
+}
+'
 
 # The reserved block is always data. Duplicate, unclosed or malformed blocks fail.
 without_state() {
@@ -75,6 +168,31 @@ metadata() {
 canonical() {
     local mode=$1
     awk -v mode="$mode" '
+        function strip_comment(s,    i, c, q, out) {
+            q = ""; out = ""
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (q == "\"" && c == "\\") { out = out c substr(s, ++i, 1); continue }
+                if (q == "\047" && c == q && substr(s, i + 1, 1) == q) { out = out c c; i++; continue }
+                if (q != "" && c == q) q = ""
+                else if (q == "" && (c == "\"" || c == "\047") && out == "") q = c
+                else if (q == "" && c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]]/)) break
+                out = out c
+            }
+            sub(/^[[:space:]]+/, "", out)
+            sub(/[[:space:]]+$/, "", out)
+            return out
+        }
+        function unquote(s) {
+            if (length(s) >= 2 && substr(s, 1, 1) == "\"" && substr(s, length(s)) == "\"") {
+                s = substr(s, 2, length(s) - 2)
+                gsub(/\\"/, "\"", s); gsub(/\\\\/, "\\", s)
+            } else if (length(s) >= 2 && substr(s, 1, 1) == "\047" && substr(s, length(s)) == "\047") {
+                s = substr(s, 2, length(s) - 2)
+                gsub(/\047\047/, "\047", s)
+            }
+            return s
+        }
         { sub(/\r$/, "") }
         NR == 1 && $0 ~ /^---[[:space:]]*$/ { front=1; next }
         front && $0 ~ /^---[[:space:]]*$/ { front=0; next }
@@ -88,7 +206,8 @@ canonical() {
                     if (mode == "method-plan" && key ~ /^(status|exec_status)$/) keep=1
                     if (mode == "method-plan" && key == "finalized") {
                         value=$0; sub(/^[^:]*:[[:space:]]*/, "", value)
-                        if (value != "" && value != "null" && value != "false" && value != "—") print "finalized: present"
+                        value=unquote(strip_comment(value))
+                        if (value != "" && tolower(value) != "null" && value != "~" && tolower(value) != "false" && value != "—") print "finalized: present"
                     }
                 }
                 if (keep) print
@@ -108,17 +227,34 @@ canonical() {
 frontmatter_value() {
     local raw
     raw=$(awk -v key="$2" '
+        function uncomment(s,    i, c, q, out) {
+            q = ""; out = ""
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (q == "\"" && c == "\\") {
+                    if (i == length(s)) exit 2
+                    out = out c substr(s, ++i, 1); continue
+                }
+                if (q == "\047" && c == q && substr(s, i + 1, 1) == q) { out = out c c; i++; continue }
+                if (q != "" && c == q) q = ""
+                else if (q == "" && (c == "\"" || c == "\047") && out == "") q = c
+                else if (q == "" && c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]]/)) break
+                out = out c
+            }
+            if (q != "") exit 2
+            sub(/[[:space:]]+$/, "", out)
+            return out
+        }
         { sub(/\r$/, "") }
         NR == 1 { if ($0 !~ /^---[[:space:]]*$/) exit 2; front=1; next }
         front && $0 ~ /^---[[:space:]]*$/ { front=0; exit }
-        front && index($0,key ":") == 1 { value=$0; sub(/^[^:]*:[[:space:]]*/, "", value); print value; count++ }
+        front && index($0,key ":") == 1 { value=$0; sub(/^[^:]*:[[:space:]]*/, "", value); print uncomment(value); count++ }
         END { if (front || count != 1) exit 2 }
     ' "$1") || return 2
     case "$raw" in
         \"*) printf '%s\n' "$raw" | star_json_eval 'if(type(r)!="string") exit 2; raw(r)' ;;
-        \') return 2 ;;
-        \'*) [[ $raw == *\' ]] || return 2; raw=${raw#\'}; raw=${raw%\'}; printf '%s\n' "$raw" | sed "s/''/'/g" ;;
-        *) printf '%s\n' "$raw" | sed 's/[[:space:]]#.*$//; s/[[:space:]]*$//' ;;
+        \'*) printf '%s\n' "$raw" | awk '{ if ($0 !~ /^\047([^\047]|\047\047)*\047$/) exit 2; s=substr($0,2,length($0)-2); gsub(/\047\047/,"\047",s); print s }' ;;
+        *) printf '%s\n' "$raw" ;;
     esac
 }
 existing_metadata_valid() {
@@ -130,62 +266,93 @@ hash_stream() { git -C "$root" hash-object --stdin 2>/dev/null; }
 hash_file() { git -C "$root" hash-object --no-filters -- "$1" 2>/dev/null; }
 document_hash() { without_state "$1" | canonical "$2" | hash_stream; }
 source_hash() {
-    local path=$1 mode=$2 digest binding source_kind
-    [[ ! "$root/$path" -ef "$root/$artifact" ]] || return 2
-    if [[ $mode == file && ! -e "$root/$path" && ! -L "$root/$path" ]]; then
+    local path=$1 mode=$2 resolved=$1 alt='' digest binding source_kind rc=0
+    if [[ ! -e "$root/$path" && ! -L "$root/$path" ]]; then
+        if alt=$(alternate_drop_path "$path"); then
+            if [[ -e "$root/$alt" || -L "$root/$alt" ]]; then
+                within_root "$alt" || return 2
+                resolved=$alt
+            fi
+        fi
+    fi
+    [[ ! "$root/$resolved" -ef "$root/$artifact" ]] || return 2
+    if [[ $mode == file && ! -e "$root/$resolved" && ! -L "$root/$resolved" ]]; then
         printf 'missing\n' | hash_stream
         return
     fi
-    [[ -f "$root/$path" && -r "$root/$path" ]] || return 2
+    [[ -f "$root/$resolved" && -r "$root/$resolved" ]] || return 2
     case "$mode" in
         file)
-            digest=$(hash_file "$root/$path") || return 2
+            digest=$(hash_file "$root/$resolved") || return 2
             printf 'file\t%s\n' "$digest" | hash_stream ;;
-        document|plan|method-plan) document_hash "$root/$path" "$mode" ;;
+        document|plan|method-plan) document_hash "$root/$resolved" "$mode" ;;
         report|exemption)
             [[ $kind == results ]] || return 2
             source_kind=analysis; [[ $mode != exemption ]] || source_kind=analysis-exemption
-            bash "${BASH_SOURCE[0]}" --root "$root" check "$path" --kind "$source_kind" >/dev/null || return 2
+            bash "${BASH_SOURCE[0]}" --root "$root" check "$resolved" --kind "$source_kind" >/dev/null || rc=$?
+            if [[ $rc -eq 1 ]]; then return 1; fi
+            if [[ $rc -ne 0 ]]; then return 2; fi
             # A refreshed analysis may retain rounded values but bind new evidence.
-            digest=$(document_hash "$root/$path" document) || return 2
-            binding=$(metadata "$root/$path" | star_json_eval 'put(r,"sources",sorted(get(r,"sources"),"path,mode",0)); print json(r)') || return 2
+            digest=$(document_hash "$root/$resolved" document) || return 2
+            binding=$(metadata "$root/$resolved" | star_json_eval 'put(r,"sources",sorted(get(r,"sources"),"path,mode",0)); print json(r)') || return 2
             printf '%s\n%s\n' "$digest" "$binding" | hash_stream ;;
         *) return 2 ;;
     esac
 }
 runtime_hash() {
-    local python=$1 prefix file digest
-    [[ $python == /* && -f $python && -x $python && $python != *$'\n'* && $python != *$'\t'* ]] || return 2
+    local python=$1 prefix file digest expected actual rc=0
+    local -a files=() rels=()
+    [[ $python == /* && -f $python && -x $python && $python != *$'\n'* && $python != *$'\t'* && $python != *$'\r'* ]] || return 2
     prefix=$(cd -- "$(dirname -- "$python")/.." && pwd -P) || return 2
-    digest=$(hash_file "$python") || return 2
+    for file in "$prefix"/pyvenv.cfg "$prefix"/conda-meta/*.json \
+        "$prefix"/lib/python*/site-packages/*.dist-info/METADATA \
+        "$prefix"/lib/python*/site-packages/*.egg-info/PKG-INFO \
+        "$prefix"/lib/python*/site-packages/*.egg-info \
+        "$prefix"/lib/python*/site-packages/*.egg-link \
+        "$prefix"/Lib/site-packages/*.dist-info/METADATA \
+        "$prefix"/Lib/site-packages/*.egg-info/PKG-INFO; do
+        [[ -f $file ]] || continue
+        [[ $file != *$'\n'* && $file != *$'\r'* ]] || return 2
+        files+=("$file")
+        rels+=("${file#"$prefix"/}")
+    done
+    rt_tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/star-runtime.XXXXXX") || return 2
+    trap 'rm -rf -- "${rt_tmpdir:-}"' EXIT
+    # All paths are absolute (leading '/'), so git --stdin-paths never unquotes them.
+    printf '%s\n' "$python" ${files[@]+"${files[@]}"} > "$rt_tmpdir/paths"
+    if ! git -C "$root" hash-object --no-filters --stdin-paths < "$rt_tmpdir/paths" > "$rt_tmpdir/digests" 2>/dev/null; then
+        rm -rf -- "$rt_tmpdir"; rt_tmpdir=''; return 2
+    fi
+    expected=$((1 + ${#files[@]}))
+    actual=$(wc -l < "$rt_tmpdir/digests" | tr -d ' ')
+    if [[ $actual != "$expected" ]]; then
+        rm -rf -- "$rt_tmpdir"; rt_tmpdir=''; return 2
+    fi
     {
+        IFS= read -r digest < "$rt_tmpdir/digests"
         printf 'interpreter\t%s\t%s\n' "$python" "$digest"
-        for file in "$prefix"/pyvenv.cfg "$prefix"/conda-meta/*.json \
-            "$prefix"/lib/python*/site-packages/*.dist-info/METADATA \
-            "$prefix"/lib/python*/site-packages/*.egg-info/PKG-INFO \
-            "$prefix"/lib/python*/site-packages/*.egg-info \
-            "$prefix"/lib/python*/site-packages/*.egg-link \
-            "$prefix"/Lib/site-packages/*.dist-info/METADATA \
-            "$prefix"/Lib/site-packages/*.egg-info/PKG-INFO; do
-            [[ -f $file ]] || continue
-            digest=$(hash_file "$file") || return 2
-            printf '%s\t%s\n' "${file#"$prefix"/}" "$digest"
-        done
-    } | hash_stream
+        if [[ ${#rels[@]} -gt 0 ]]; then
+            printf '%s\n' "${rels[@]}" > "$rt_tmpdir/rels"
+            tail -n +2 "$rt_tmpdir/digests" | paste "$rt_tmpdir/rels" -
+        fi
+    } | hash_stream || rc=$?
+    rm -rf -- "$rt_tmpdir"
+    rt_tmpdir=''
+    return "$rc"
 }
 binding_valid() {
-    star_json_awk '
+    star_json_awk "$DROP_KEY_AWK"'
     function digest(id) { return type(id)=="string" && val(id) ~ /^([0-9a-f]{40}|[0-9a-f]{64})$/ }
     END {
         r=document(); src=get(r,"sources")
-        if(type(r)!="object" || type(get(r,"schema"))!="number" || field(r,"schema")!=1 || field(r,"kind")!=a(1) || field(r,"artifact")!=a(2) || !digest(get(r,"digest")) || type(get(r,"reason"))!="string" || type(get(r,"runtime"))!="string" || type(get(r,"runtime_digest"))!="string" || type(src)!="array" || !size(src)) exit 1
+        if(type(r)!="object" || type(get(r,"schema"))!="number" || field(r,"schema")!=1 || field(r,"kind")!=a(1) || drop_key(field(r,"artifact"))!=drop_key(a(2)) || !digest(get(r,"digest")) || type(get(r,"reason"))!="string" || type(get(r,"runtime"))!="string" || type(get(r,"runtime_digest"))!="string" || type(src)!="array" || !size(src)) exit 1
         for(i=0;i<size(src);i++) {
             x=get(src,i); path=field(x,"path"); mode=field(x,"mode")
-            if(type(get(x,"path"))!="string" || mode !~ /^(file|document|plan|method-plan|report|exemption)$/ || !digest(get(x,"digest")) || seen[path]++) exit 1
+            if(type(get(x,"path"))!="string" || path ~ /[\n\r\t]/ || mode !~ /^(file|document|plan|method-plan|report|exemption)$/ || !digest(get(x,"digest")) || seen[path]++) exit 1
         }
         if(a(3)=="basic") exit 0
         if(a(1)=="analysis-exemption" && field(r,"reason")=="") exit 1
-        if(a(1)=="environment") { if(substr(field(r,"runtime"),1,1)!="/" || !digest(get(r,"runtime_digest"))) exit 1 }
+        if(a(1)=="environment") { if(substr(field(r,"runtime"),1,1)!="/" || field(r,"runtime") ~ /[\n\r\t]/ || !digest(get(r,"runtime_digest"))) exit 1 }
         else if(field(r,"runtime")!="" || field(r,"runtime_digest")!="") exit 1
     }' "$kind" "$artifact" "${1:-check}"
 }
@@ -222,13 +389,31 @@ case "$action" in
         fi
         [[ $kind != environment || -n $runtime ]] || unknown 'environment record requires its verified interpreter'
         [[ $kind == environment || -z $runtime ]] || unknown 'runtime is only valid for environment records'
-        entries='[]'
+        source_digests=()
         for ((i=0; i<${#sources[@]}; i++)); do
             digest=$(source_hash "${sources[i]}" "${modes[i]}") || unknown "cannot bind source: ${sources[i]}"
-            entries=$(star_json_new 'r=parse(a(1)); x=object(); put(x,"path",string(a(2))); put(x,"mode",string(a(3))); put(x,"digest",string(a(4))); add(r,x); print json(r)' "$entries" "${sources[i]}" "${modes[i]}" "$digest")
+            source_digests+=("$digest")
         done
-        star_json_eval 'for(i=0;i<size(r);i++) if(seen[field(get(r,i),"path")]++) exit 1' <<<"$entries" >/dev/null || unknown 'duplicate sources'
-        entries=$(star_json_eval 'print json(sorted(r,"path,mode",0))' <<<"$entries")
+        entries=$(
+            for ((i=0; i<${#sources[@]}; i++)); do
+                printf '%s\n%s\n%s\n' "${sources[i]}" "${modes[i]}" "${source_digests[i]}"
+            done | star_json_awk '
+                END {
+                    r = array()
+                    n = split(input, lines, "\n")
+                    for (i = 1; i + 2 <= n; i += 3) {
+                        p = lines[i]; m = lines[i+1]; d = lines[i+2]
+                        if (seen[p]++) exit 1
+                        x = object()
+                        put(x, "path", string(p))
+                        put(x, "mode", string(m))
+                        put(x, "digest", string(d))
+                        add(r, x)
+                    }
+                    print json(sorted(r, "path,mode", 0))
+                }
+            '
+        ) || unknown 'duplicate sources'
         runtime_digest=''
         if [[ $kind == environment ]]; then
             [[ $(frontmatter_value "$root/$artifact" status) == verified ]] || unknown 'only a verified environment can be recorded'
@@ -251,27 +436,80 @@ case "$action" in
         ;;
     check)
         state=$(metadata "$root/$artifact") || unknown 'missing or malformed source binding; producer verification is required'
-        binding_valid <<<"$state" >/dev/null 2>&1 || unknown 'invalid source binding'
-        scope_valid <<<"$state" || unknown 'invalid source coverage'
+        # Validate binding + scope, check required coverage, and extract all fields in one AWK pass.
+        extract_rc=0
+        extracted=$(star_json_awk "$DROP_KEY_AWK"'
+        function digest(id) { return type(id)=="string" && val(id) ~ /^([0-9a-f]{40}|[0-9a-f]{64})$/ }
+        END {
+            r=document(); src=get(r,"sources"); kind=a(1); art=a(2)
+            if(type(r)!="object" || type(get(r,"schema"))!="number" || field(r,"schema")!=1 || field(r,"kind")!=kind || drop_key(field(r,"artifact"))!=drop_key(art) || !digest(get(r,"digest")) || type(get(r,"reason"))!="string" || type(get(r,"runtime"))!="string" || type(get(r,"runtime_digest"))!="string" || type(src)!="array" || !size(src)) exit 11
+            for(i=0;i<size(src);i++) {
+                x=get(src,i); path=field(x,"path"); mode=field(x,"mode")
+                if(type(get(x,"path"))!="string" || path ~ /[\n\r\t]/ || mode !~ /^(file|document|plan|method-plan|report|exemption)$/ || !digest(get(x,"digest")) || seen[path]++) exit 11
+                modes[mode]++
+                covered[drop_key(path)]=1
+            }
+            if(kind=="analysis-exemption" && field(r,"reason")=="") exit 11
+            if(kind=="environment") { if(substr(field(r,"runtime"),1,1)!="/" || field(r,"runtime") ~ /[\n\r\t]/ || !digest(get(r,"runtime_digest"))) exit 11 }
+            else if(field(r,"runtime")!="" || field(r,"runtime_digest")!="") exit 11
+            if(kind=="method") { if(!modes["method-plan"] || modes["method-plan"]+modes["file"]!=size(src)) exit 12 }
+            else if(kind=="results") { if(!modes["report"]) exit 12 }
+            else if(kind=="analysis" || kind=="analysis-exemption") { if(!modes["plan"] || !(modes["file"]+modes["document"]) || modes["report"] || modes["exemption"]) exit 12 }
+            else if(modes["file"]+modes["document"]!=size(src)) exit 12
+            missing_req=""
+            argc=ENVIRON["STAR_JSON_ARG_COUNT"]+0
+            for(i=3;i<=argc;i++) {
+                req=a(i)
+                if(!(drop_key(req) in covered)) { missing_req=req; break }
+            }
+            print field(r,"digest")
+            print field(r,"runtime")
+            print field(r,"runtime_digest")
+            print missing_req
+            for(i=0;i<size(src);i++) {
+                x=get(src,i)
+                print field(x,"mode")
+                print field(x,"digest")
+                print field(x,"path")
+            }
+        }' "$kind" "$artifact" ${required[@]+"${required[@]}"} <<<"$state" 2>/dev/null) || extract_rc=$?
+        if [[ $extract_rc -eq 12 ]]; then
+            unknown 'invalid source coverage'
+        elif [[ $extract_rc -ne 0 ]]; then
+            unknown 'invalid source binding'
+        fi
+        src_modes=(); src_digests=(); src_paths=()
+        {
+            IFS= read -r state_digest
+            IFS= read -r state_runtime
+            IFS= read -r state_runtime_digest
+            IFS= read -r missing_req
+            while IFS= read -r m && IFS= read -r d && IFS= read -r p; do
+                src_modes+=("$m"); src_digests+=("$d"); src_paths+=("$p")
+            done
+        } <<< "$extracted"
         digest=$(document_hash "$root/$artifact" document) || unknown 'malformed artifact content'
-        [[ $digest == "$(star_json_get .digest <<<"$state")" ]] || stale 'artifact content changed'
-        for path in ${required[@]+"${required[@]}"}; do
-            star_json_eval 'src=get(r,"sources"); for(i=0;i<size(src);i++) if(field(get(src,i),"path")==a(1)) exit 0; exit 1' "$path" <<<"$state" >/dev/null || stale "new or uncovered source: $path"
-        done
-        count=$(star_json_eval 'print size(get(r,"sources"))' <<<"$state")
-        for ((i=0; i<count; i++)); do
-            path=$(star_json_get ".sources[$i].path" <<<"$state"); mode=$(star_json_get ".sources[$i].mode" <<<"$state")
+        [[ $digest == "$state_digest" ]] || stale 'artifact content changed'
+        [[ -z $missing_req ]] || stale "new or uncovered source: $missing_req"
+        for ((i=0; i<${#src_paths[@]}; i++)); do
+            path=${src_paths[i]}; mode=${src_modes[i]}
             valid_path "$path" && [[ $path != "$artifact" ]] || unknown 'invalid source path'
-            digest=$(source_hash "$path" "$mode") || unknown "source missing, unreadable or unverified: $path"
-            [[ $digest == "$(star_json_get ".sources[$i].digest" <<<"$state")" ]] || stale "source content changed: $path"
+            rc=0
+            digest=$(source_hash "$path" "$mode") || rc=$?
+            if [[ $rc -eq 1 ]]; then
+                stale "source report or exemption is stale: $path"
+            elif [[ $rc -ne 0 ]]; then
+                unknown "source missing, unreadable or unverified: $path"
+            fi
+            [[ $digest == "${src_digests[i]}" ]] || stale "source content changed: $path"
         done
         if [[ $kind == environment ]]; then
             [[ -n $runtime ]] || unknown 'pass the interpreter currently resolved from .env'
             declared_runtime=$(frontmatter_value "$root/$artifact" interpreter) || unknown 'report interpreter is missing or malformed'
-            [[ $(frontmatter_value "$root/$artifact" status) == verified && $declared_runtime == "$(star_json_get .runtime <<<"$state")" ]] || unknown 'report does not verify the bound interpreter'
-            [[ $runtime == "$(star_json_get .runtime <<<"$state")" ]] || stale 'configured interpreter changed'
+            [[ $(frontmatter_value "$root/$artifact" status) == verified && $declared_runtime == "$state_runtime" ]] || unknown 'report does not verify the bound interpreter'
+            [[ $runtime == "$state_runtime" ]] || stale 'configured interpreter changed'
             digest=$(runtime_hash "$runtime") || unknown 'current interpreter or package metadata unavailable'
-            [[ $digest == "$(star_json_get .runtime_digest <<<"$state")" ]] || stale 'interpreter or installed package metadata changed'
+            [[ $digest == "$state_runtime_digest" ]] || stale 'interpreter or installed package metadata changed'
         elif [[ -n $runtime ]]; then
             unknown 'runtime is only valid for environment checks'
         fi

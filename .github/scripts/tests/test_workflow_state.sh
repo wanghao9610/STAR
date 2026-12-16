@@ -28,7 +28,7 @@ run_log() {
 # A path inventory catches empty files/directories created by a validator too.
 snapshot() {
     find "$case_dir" -print | sort
-    find "$case_dir" -type f -exec shasum -a 256 {} \; | sort
+    find "$case_dir" -type f -exec cksum {} + | sort
 }
 check() {
     local expected=${1:-0} actual before after
@@ -255,6 +255,58 @@ test_no_git_cannot_prove_run_missing() {
     mv "$root/.git" "$root/git-disabled"
     check 2; no_code missing_run; has_code run_resolution unknowns
 }
+test_reconstructed_runs_accept_null_and_legacy_none() {
+    write wkdrs/00_adopted_null/EXEC_LOG.md '---\nrun: 00_adopted_null\nsource_plan: null # none — this run predates the plan tree\nreconstructed: 2026-10-22\nstatus: done\n---\n'
+    write wkdrs/01_adopted_en/EXEC_LOG.md '---\nrun: 01_adopted_en\nsource_plan: (none — this run predates the plan tree)\nreconstructed: 2026-10-22\nstatus: done\n---\n'
+    write wkdrs/02_adopted_zh/EXEC_LOG.md '---\nrun: 02_adopted_zh\nsource_plan: (none — 该 run 早于计划树)\nreconstructed: 2026-10-22\nstatus: done\n---\n'
+    check
+    # Non-reconstructed runs still fail on null or legacy (none — ...) source_plan.
+    write wkdrs/03_real_null/EXEC_LOG.md '---\nrun: 03_real_null\nsource_plan: null\nstatus: done\n---\n'
+    check 1; has_code missing_source_plan
+    rm -rf "$root/wkdrs/03_real_null"
+    write wkdrs/04_real_legacy/EXEC_LOG.md '---\nrun: 04_real_legacy\nsource_plan: (none — this run predates the plan tree)\nstatus: done\n---\n'
+    check 2; has_code unsupported_reference unknowns
+    rm -rf "$root/wkdrs/04_real_legacy"
+    # Reconstructed run claimed by a plan must match that plan's name.
+    plan 0_root_plan.md 'exec_runs: [00_adopted_null]\n'
+    check 1; has_code source_plan_mismatch
+}
+test_inequality_in_frontmatter_and_fenced_stop_blocks() {
+    plan 0_root_plan.md 'prefix: "0"\ndropped: 2026-08-11 — mIoU < 70%\nchildren: [00_a_plan.md]\n'
+    plan 00_a_plan.md 'prefix: "00"\nparent: 0_root_plan.md\ndropped: 2026-08-11 — gain < 0.5% and loss > 2.0\nexec_runs: [00_run]\n'
+    run_log 00_run 00_a_plan.md 'status: done\n' '## Awaiting user (STOP line)\n```markdown\n- [ ] `bash example_backtick.sh`\n## Fake heading inside fence\n```\n~~~\n- [ ] `bash example_tilde.sh`\n~~~\n- [x] `bash real_done.sh`\n'
+    check
+    # A real unchecked STOP line after a fenced block (even one containing a heading) still triggers.
+    printf '\n- [ ] `bash real_open.sh`\n' >> "$root/wkdrs/00_run/EXEC_LOG.md"
+    check 1; has_code terminal_open_stop
+    # Genuine template placeholders like <reason> remain rejected.
+    plan 0_root_plan.md 'prefix: "0"\ndropped: 2026-08-11 — <reason>\nchildren: [00_a_plan.md]\n'
+    check 2; has_code unsupported_field unknowns
+}
+test_internal_sibling_all_abandoned_unavailable_dependency() {
+    plan 0_root_plan.md 'prefix: "0"\nchildren: [00_group_plan.md, 01_next_plan.md]\n'
+    plan 00_group_plan.md 'prefix: "00"\nparent: 0_root_plan.md\nchildren: [000_a_plan.md, 001_b_plan.md]\n'
+    plan 000_a_plan.md 'prefix: "000"\nparent: 00_group_plan.md\nexec_status: abandoned\n'
+    plan 001_b_plan.md 'prefix: "001"\nparent: 00_group_plan.md\nexec_status: abandoned\n'
+    plan 01_next_plan.md 'prefix: "01"\nparent: 0_root_plan.md\ndepends_on: ["00"]\n'
+    check 1; has_code unavailable_dependency
+    # Mixed abandoned + dropped with no outline is still unavailable.
+    plan 001_b_plan.md 'prefix: "001"\nparent: 00_group_plan.md\ndropped: 2026-08-11 — stopped\n'
+    check 1; has_code unavailable_dependency
+    # Adding an outline unit keeps the internal sibling available for future expansion.
+    write metds/plans/00_group_plan.md '---\nprefix: "00"\nparent: 0_root_plan.md\nchildren: [000_a_plan.md, 001_b_plan.md]\n---\n## Sub-plans\n- 000_a_plan.md\n- (outline) follow-up attempt\n'
+    check
+    # Having one done leaf also keeps the internal sibling available.
+    plan 00_group_plan.md 'prefix: "00"\nparent: 0_root_plan.md\nchildren: [000_a_plan.md, 001_b_plan.md]\n'
+    plan 001_b_plan.md 'prefix: "001"\nparent: 00_group_plan.md\nexec_status: done\nexec_runs: [001_run]\n'
+    run_log 001_run 001_b_plan.md 'status: done\n'
+    check
+}
+test_batched_invalid_utf8_reported_unknown() {
+    graph
+    printf -- '---\nprefix: "02"\nparent: 0_root_plan.md\n---\nbad\xffbyte\n' > "$root/metds/plans/02_bad_plan.md"
+    check 2; has_code unreadable unknowns
+}
 for test_name in \
     test_clean_graph_and_quoted_multiline_lists \
     test_quotes_and_comments \
@@ -280,7 +332,11 @@ for test_name in \
     test_named_run_on_branch_and_unrelated_branch_ignored \
     test_ambiguous_dependency_and_unsupported_drop_stay_unknown \
     test_missing_worktree_is_unknown_and_does_not_claim_orphan \
-    test_no_git_cannot_prove_run_missing; do
+    test_no_git_cannot_prove_run_missing \
+    test_reconstructed_runs_accept_null_and_legacy_none \
+    test_inequality_in_frontmatter_and_fenced_stop_blocks \
+    test_internal_sibling_all_abandoned_unavailable_dependency \
+    test_batched_invalid_utf8_reported_unknown; do
     count=$((count+1))
     case_dir=$suite/$count
     root=$case_dir/project

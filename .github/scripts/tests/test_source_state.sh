@@ -115,8 +115,14 @@ reset_case; record_analysis; results=wkdrs/results/results.md; write "$results" 
 helper record "$results" --kind results --report "$report" >/dev/null
 check 0 check "$results" --kind results --require "$report"
 write wkdrs/01_demo/metrics.json '{"accuracy":0.1}'
+check 1 check "$results" --kind results
+check 2 record "$results" --kind results --report "$report"
+note 'results preserve recursive stale (exit 1) while refusing to bind stale analysis'
+reset_case; record_analysis; results=wkdrs/results/results.md; write "$results" '# Results'
+helper record "$results" --kind results --report "$report" >/dev/null
+rm "$project/$report"
 check 2 check "$results" --kind results
-note 'results do not transitively trust a stale analysis'
+note 'results preserve recursive unknown (exit 2) when report is missing'
 reset_case; record_analysis; results=wkdrs/results/results.md; write "$results" '# Results'
 helper record "$results" --kind results --report "$report" >/dev/null
 write wkdrs/01_demo/metrics.json '{"accuracy":0.91}'; record_analysis
@@ -126,9 +132,13 @@ reset_case; record_analysis; results=wkdrs/results/results.md; write "$results" 
 helper record "$log" --kind analysis-exemption --reason 'Packaging checks complete.' --plan "$plan" --file code/main.sh >/dev/null
 helper record "$results" --kind results --report "$report" --exemption "$log" >/dev/null
 check 0 check "$results" --kind results
+write code/main.sh 'echo drifted'
+check 1 check "$results" --kind results
+write code/main.sh 'echo answer'
+check 0 check "$results" --kind results
 helper clear "$log" --kind analysis-exemption >/dev/null
 check 2 check "$results" --kind results
-note 'withdrawn engineering exemption invalidates dependent results'
+note 'stale vs withdrawn engineering exemption preserves exit 1 vs exit 2 in results'
 
 reset_case; method=metds/framework.md; write "$method" '# Framework'
 helper record "$method" --kind method --method-plan "$plan" >/dev/null
@@ -227,4 +237,100 @@ check 2 check "$envreport" --kind environment --runtime "$envdir/bin/python"; no
 reset_case; make_env; write "$envreport" $'---\nstatus: partial\n---\nImport failed.\n'
 check 2 record "$envreport" --kind environment --runtime "$envdir/bin/python" --file requirements.txt
 note 'partial environment cannot receive verified binding'
+
+# Live <-> dropped/ path equivalence for dropped analyses, exemptions, and results tables.
+reset_case; record_analysis; results=wkdrs/results/results.md; write "$results" '# Results'
+helper record "$results" --kind results --report "$report" >/dev/null
+mkdir -p "$project/metds/plans/dropped" "$project/wkdrs/dropped"
+mv "$project/$plan" "$project/metds/plans/dropped/01_demo_plan.md"
+mv "$project/wkdrs/01_demo" "$project/wkdrs/dropped/01_demo"
+dropped_report=wkdrs/dropped/01_demo/EXPT_ANALYSIS_2026-10-22.md
+dropped_plan=metds/plans/dropped/01_demo_plan.md
+check 0 check "$dropped_report" --kind analysis --require "$dropped_plan"
+check 0 check "$results" --kind results --require "$dropped_report"
+write wkdrs/dropped/01_demo/metrics.json '{"accuracy":0.5}'
+check 1 check "$dropped_report" --kind analysis
+check 1 check "$results" --kind results
+write wkdrs/dropped/01_demo/metrics.json '{"accuracy":0.9}'
+mv "$project/metds/plans/dropped/01_demo_plan.md" "$project/$plan"
+mv "$project/wkdrs/dropped/01_demo" "$project/wkdrs/01_demo"
+check 0 check "$report" --kind analysis
+check 0 check "$results" --kind results
+note 'live <-> dropped/ equivalence validates dropped analyses, results, and revivals'
+
+# Dropped fallback cannot escape the checkout via symlinks.
+reset_case; record_analysis
+mkdir -p "$project/metds/plans/dropped" "$scratch/ext"
+cp "$project/$plan" "$scratch/ext/01_demo_plan.md"
+rm "$project/$plan"
+ln -s "$scratch/ext/01_demo_plan.md" "$project/metds/plans/dropped/01_demo_plan.md"
+check 2 check "$report" --kind analysis
+note 'dropped fallback rejects symlinks escaping checkout'
+
+# Dropped analysis-exemption validates and clears cleanly.
+reset_case; helper record "$log" --kind analysis-exemption --reason 'Packaging only.' --plan "$plan" --file code/main.sh >/dev/null
+mkdir -p "$project/metds/plans/dropped" "$project/wkdrs/dropped"
+mv "$project/$plan" "$project/metds/plans/dropped/01_demo_plan.md"
+mv "$project/wkdrs/01_demo" "$project/wkdrs/dropped/01_demo"
+check 0 check wkdrs/dropped/01_demo/EXEC_LOG.md --kind analysis-exemption
+helper clear wkdrs/dropped/01_demo/EXEC_LOG.md --kind analysis-exemption >/dev/null
+check 2 check wkdrs/dropped/01_demo/EXEC_LOG.md --kind analysis-exemption
+note 'dropped analysis-exemption validates and clears cleanly'
+
+# Tightened artifact path depth globs reject nested or malformed paths.
+reset_case
+write wkdrs/a/b/EXPT_ANALYSIS_2026-10-22.md $'---\nrun: b\n---\nNested.\n'
+write wkdrs/dropped/EXPT_ANALYSIS_2026-10-22.md $'---\nrun: dropped\n---\nMissing run.\n'
+write wkdrs/results/sub/results.md '# Nested results'
+write wkdrs/env_demo/sub/ENV_REPORT.md $'---\nstatus: verified\n---\nNested.\n'
+write wkdrs/a/b/EXEC_LOG.md $'---\nstatus: done\n---\nNested.\n'
+write wkdrs/dropped/EXEC_LOG.md $'---\nstatus: done\n---\nMissing run.\n'
+check 2 record wkdrs/a/b/EXPT_ANALYSIS_2026-10-22.md --kind analysis --plan "$plan" --file code/main.sh
+check 2 record wkdrs/dropped/EXPT_ANALYSIS_2026-10-22.md --kind analysis --plan "$plan" --file code/main.sh
+check 2 record wkdrs/results/sub/results.md --kind results --report "$report"
+check 2 record wkdrs/env_demo/sub/ENV_REPORT.md --kind environment --runtime /bin/sh --file code/main.sh
+check 2 record wkdrs/a/b/EXEC_LOG.md --kind analysis-exemption --reason 'Nested' --plan "$plan" --file code/main.sh
+check 2 record wkdrs/dropped/EXEC_LOG.md --kind analysis-exemption --reason 'Missing' --plan "$plan" --file code/main.sh
+note 'artifact path globs enforce exact depth'
+
+# frontmatter_value strips trailing # comments after double/single-quoted values.
+reset_case; make_env
+write "$envreport" "$(printf '%s\n' '---' 'status: "verified" # passed checks' "interpreter: \"$envdir/bin/python\" # venv" '---' 'L1-L3 passed.')"$'\n'
+helper record "$envreport" --kind environment --runtime "$envdir/bin/python" --file requirements.txt >/dev/null
+check 0 check "$envreport" --kind environment --runtime "$envdir/bin/python"
+write "$envreport" "$(printf '%s\n' '---' "status: 'verified' # single quoted" "interpreter: '$envdir/bin/python' # single quoted" '---' 'L1-L3 passed.')"$'\n'
+helper record "$envreport" --kind environment --runtime "$envdir/bin/python" --file requirements.txt >/dev/null
+check 0 check "$envreport" --kind environment --runtime "$envdir/bin/python"
+write "$envreport" "$(printf '%s\n' '---' "status: 'unclosed" "interpreter: '$envdir/bin/python'" '---' 'Bad.')"$'\n'
+check 2 record "$envreport" --kind environment --runtime "$envdir/bin/python" --file requirements.txt
+note 'frontmatter_value handles quoted values with trailing comments and rejects unclosed quotes'
+
+# canonical treats finalized: null # ... and "—" as absent, transitioning cleanly on real date.
+reset_case; method=metds/framework.md; write "$method" '# Framework'
+write "$plan" $'---\nparent: 0_root_plan.md\nexec_status: done\nfinalized: null # pending rubric\n---\n## 5. Done\naccuracy >= 0.8\n'
+helper record "$method" --kind method --method-plan "$plan" >/dev/null
+check 0 check "$method" --kind method
+write "$plan" $'---\nparent: 0_root_plan.md\nexec_status: done\nfinalized: "—" # still unset\n---\n## 5. Done\naccuracy >= 0.8\n'
+check 0 check "$method" --kind method
+write "$plan" $'---\nparent: 0_root_plan.md\nexec_status: done\nfinalized: 2026-10-22 # rubric passed\n---\n## 5. Done\naccuracy >= 0.8\n'
+check 1 check "$method" --kind method
+helper record "$method" --kind method --method-plan "$plan" >/dev/null
+write "$plan" $'---\nparent: 0_root_plan.md\nexec_status: done\nfinalized: "2026-10-23" # refreshed\n---\n## 5. Done\naccuracy >= 0.8\n'
+check 0 check "$method" --kind method
+note 'canonical handles finalized: null # ... and quoted em-dash without false staleness'
+
+# Batched runtime_hash handles multiple package metadata files under spaces accurately.
+reset_case; make_env
+mkdir -p "$envdir/conda-meta"
+printf 'home = /usr\n' > "$envdir/pyvenv.cfg"
+for idx in 1 2 3 4 5; do
+    mkdir -p "$envdir/lib/python3.12/site-packages/pkg${idx}-1.dist-info"
+    printf 'Name: pkg%s\nVersion: 1.0\n' "$idx" > "$envdir/lib/python3.12/site-packages/pkg${idx}-1.dist-info/METADATA"
+    printf '{"name":"pkg%s","version":"1.0"}\n' "$idx" > "$envdir/conda-meta/pkg${idx}.json"
+done
+helper record "$envreport" --kind environment --runtime "$envdir/bin/python" --file requirements.txt >/dev/null
+check 0 check "$envreport" --kind environment --runtime "$envdir/bin/python"
+printf '{"name":"pkg3","version":"2.0"}\n' > "$envdir/conda-meta/pkg3.json"
+check 1 check "$envreport" --kind environment --runtime "$envdir/bin/python"
+note 'batched runtime_hash detects changes across multi-package metadata'
 printf 'PASS source state: %s cases\n' "$cases"

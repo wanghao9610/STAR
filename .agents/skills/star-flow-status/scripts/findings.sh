@@ -124,7 +124,7 @@ evidence_path() {
 # Strip comments and fenced examples before either parser sees Markdown.
 visible() {
     awk '
-    { s=$0; out=""
+    { s=$0; sub(/\r$/, "", s); out=""
       while (length(s)) {
         if (comment) { i=index(s,"-->"); if (!i) {s=""; break}; s=substr(s,i+3); comment=0 }
         else { i=index(s,"<!--"); if (!i) {out=out s; break}; out=out substr(s,1,i-1); s=substr(s,i+4); comment=1 }
@@ -146,10 +146,10 @@ if log_key "$source"; then
     if [ -f "$absolute" ] && [ -r "$absolute" ]; then
         visible "$absolute" | awk -v run="$run" '
         /^#{1,2}[[:space:]]/ { notes=(tolower($0) ~ /^##[[:space:]]+(notes([^A-Za-z0-9_]|$)|备注|笔记)/) }
-        { if (!notes || $0 !~ /^[[:space:]]*-[[:space:]]+\*\*(Plan-level finding|方向性信号)\*\*/) next
-          s=$0; sub(/^[[:space:]]*-[[:space:]]+\*\*(Plan-level finding|方向性信号)\*\*[[:space:]]*/,"",s)
+        { if (!notes || $0 !~ /^[[:space:]]*[-*][[:space:]]+\*\*(Plan-level finding|方向性信号)\*\*/) next
+          s=$0; sub(/^[[:space:]]*[-*][[:space:]]+\*\*(Plan-level finding|方向性信号)\*\*[[:space:]]*/,"",s)
           id=""; if (s ~ /^`[^`]+`/) { id=s; sub(/^`/,"",id); sub(/`.*/,"",id) }
-          good=(s ~ /^`[A-Za-z0-9][A-Za-z0-9_.-]*:PF[1-9][0-9]*`[[:space:]]*—[[:space:]]*[^[:space:]]/ && index(id,run ":PF")==1)
+          good=(s ~ /^`[A-Za-z0-9][A-Za-z0-9_.-]*:PF[1-9][0-9]*`[[:space:]]*(—|--|:|：)[[:space:]]*[^[:space:]]/ && index(id,run ":PF")==1)
           print (good ? "origin" : "bad") "\t" id
         }' > "$work/origin-events"
         while IFS="$(printf '\t')" read -r type finding; do
@@ -173,34 +173,96 @@ for report in ${reports[@]+"${reports[@]}"}; do
     if [ ! -f "$absolute" ] || [ ! -r "$absolute" ]; then unknown "$relative" 'Cannot read report.'; continue; fi
     visible "$absolute" | awk -v origins="$work/origins" '
     function trim(s) {sub(/^[[:space:]]+/,"",s); sub(/[[:space:]]+$/,"",s); return s}
-    function json(s) {gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); gsub(/\t/,"\\t",s); gsub(/\r/,"\\r",s); return "\"" s "\""}
-    function bad(id) {print "{\"type\":\"bad\",\"finding\":" json(id) "}"}
+    function has_closing_ticks(s, pos, k,    j, len, run) {
+        len = length(s)
+        for (j = pos; j <= len; j++) {
+            if (substr(s, j, 1) == "`") {
+                run = 0
+                while (j + run <= len && substr(s, j + run, 1) == "`") run++
+                if (run == k) return 1
+                j += run - 1
+            }
+        }
+        return 0
+    }
+    # Split a Markdown table row into c[1..n], honoring escaped pipes (\|) and
+    # pipes inside balanced inline-code spans (`... | ...`).
+    function split_cells(s, c,    i, len, ch, k, code_ticks, bs, cell, n, ended_pipe) {
+        split("", c); n = 0; cell = ""; code_ticks = 0; bs = 0; ended_pipe = 0
+        if (substr(s, 1, 1) == "|") s = substr(s, 2)
+        len = length(s)
+        for (i = 1; i <= len; i++) {
+            ch = substr(s, i, 1)
+            if (code_ticks > 0) {
+                if (ch == "`") {
+                    k = 0
+                    while (i + k <= len && substr(s, i + k, 1) == "`") k++
+                    cell = cell substr(s, i, k)
+                    if (k == code_ticks) code_ticks = 0
+                    i += k - 1
+                } else {
+                    cell = cell ch
+                }
+                continue
+            }
+            if (ch == "\\") {
+                bs++
+                cell = cell ch
+                continue
+            }
+            if (ch == "|") {
+                if (bs % 2 == 1) {
+                    cell = substr(cell, 1, length(cell) - 1) "|"
+                    bs = 0
+                    continue
+                }
+                bs = 0
+                c[++n] = trim(cell)
+                cell = ""
+                if (i == len) { ended_pipe = 1; break }
+                continue
+            }
+            bs = 0
+            if (ch == "`") {
+                k = 0
+                while (i + k <= len && substr(s, i + k, 1) == "`") k++
+                cell = cell substr(s, i, k)
+                if (has_closing_ticks(s, i + k, k)) code_ticks = k
+                i += k - 1
+                continue
+            }
+            cell = cell ch
+        }
+        if (!ended_pipe) c[++n] = trim(cell)
+        return n
+    }
+    function emit_bad(id) { print "bad"; print id; print ""; print ""; print ""; print "" }
     BEGIN {while ((getline id < origins)>0) known[id]=1; close(origins)}
-    /^#{1,2}[[:space:]]/ {if (header==1) bad(""); section=($0 ~ /^##[[:space:]]+4([.、．:：)）[:space:]]|$)/); header=0; next}
+    /^#{1,2}[[:space:]]/ {if (header==1) emit_bad(""); section=($0 ~ /^##[[:space:]]+4(\.|、|．|:|：|\)|）|[[:space:]]|$)/); header=0; next}
     {if (!section) next
      s=trim($0)
-     if (index(s,"|")==0) {if (s!="" && header==1) bad(""); if (s!="" || header==2) header=0; next}
-     sub(/^\|/,"",s); sub(/\|$/,"",s); n=split(s,c,"|")
-     for(i=1;i<=n;i++) c[i]=trim(c[i])
+     if (index(s,"|")==0) {if (s!="" && header==1) emit_bad(""); if (s!="" || header==2) header=0; next}
+     n=split_cells(s, c)
      id=c[1]; gsub(/^`|`$/,"",id)
      if (header==2 && n!=5 && !(id in known) && $0 !~ /^[[:space:]]*\|/ && $0 !~ /\|[[:space:]]*$/) {header=0; next}
      exact=(n==5 && c[1]=="finding_id" && c[2]=="source_log" && c[3]=="disposition" && c[4]=="decision" && c[5]=="evidence")
-     if (exact) {if(header==1) bad(""); header=1; next}
+     if (exact) {if(header==1) emit_bad(""); header=1; next}
      sep=(n==5); for(i=1;i<=n;i++) if(c[i] !~ /^:?-{3,}:?$/) sep=0
      if (header==1 && sep) {header=2; next}
      attempted=0; for(i=1;i<=n;i++) if(c[i]=="finding_id" || c[i]=="source_log" || c[i]=="disposition") attempted=1
-     if (header==1 || attempted || (header!=2 && (id in known))) {bad(id in known ? id : ""); header=0; next}
+     if (header==1 || attempted || (header!=2 && (id in known))) {emit_bad(id in known ? id : ""); header=0; next}
      if (header!=2) next
-     if(n!=5) {bad(id in known ? id : ""); next}
+     if(n!=5) {emit_bad(id in known ? id : ""); next}
      if (!(id in known)) next
-     print "{\"type\":\"row\",\"finding\":" json(id) ",\"origin\":" json(c[2]) ",\"disposition\":" json(c[3]) ",\"decision\":" json(c[4]) ",\"evidence\":" json(c[5]) "}"
+     print "row"
+     print id
+     print c[2]
+     print c[3]
+     print c[4]
+     print c[5]
     }
-    END {if(header==1) bad("")}' > "$work/report-events"
-    while IFS= read -r event; do
-        origin='' disposition='' decision='' evidence=''
-        type=$(star_json_get type <<<"$event"); finding=$(star_json_get finding <<<"$event")
-        origin=$(star_json_field origin <<<"$event"); disposition=$(star_json_field disposition <<<"$event")
-        decision=$(star_json_field decision <<<"$event"); evidence=$(star_json_field evidence <<<"$event")
+    END {if(header==1) emit_bad("")}' > "$work/report-events"
+    while IFS= read -r type && IFS= read -r finding && IFS= read -r origin && IFS= read -r disposition && IFS= read -r decision && IFS= read -r evidence; do
         if [ "$type" = bad ]; then
             [ -z "$finding" ] || printf '%s\n' "$finding" >> "$work/invalid"
             unknown "$relative" 'Unsupported finding decision table; use the five exact machine column names.'
@@ -223,13 +285,18 @@ for report in ${reports[@]+"${reports[@]}"}; do
             unknown "$relative" "$error" "$finding"
             continue
         fi
-        star_json_object finding "$finding" disposition "$disposition" decision "$decision" >> "$work/rows"
+        printf '%s\n%s\n%s\n' "$finding" "$disposition" "$decision" >> "$work/rows"
     done < "$work/report-events"
 done
 star_json_new '
     ids=array(); n=split(a(1),lines,"\n"); for(i=1;i<=n;i++) if(lines[i]!="") {x=string(lines[i]); if(!contains(ids,x)) add(ids,x)}
     ids=sorted(ids,"",0); n=split(a(2),lines,"\n"); for(i=1;i<=n;i++) bad[lines[i]]=1
-    rows=stream(a(3)); unknowns=stream(a(4)); open=array(); resolved=array()
+    rows=array(); nr=split(a(3),rlines,"\n")
+    for(i=1;i+2<=nr;i+=3) {
+        if(rlines[i]=="") continue
+        row=object(); put(row,"finding",string(rlines[i])); put(row,"disposition",string(rlines[i+1])); put(row,"decision",string(rlines[i+2])); add(rows,row)
+    }
+    unknowns=stream(a(4)); open=array(); resolved=array()
     for(i=0;i<size(ids);i++) {
         id=val(get(ids,i)); decisions=array()
         for(j=0;j<size(rows);j++) { row=get(rows,j); x=get(row,"decision"); if(field(row,"finding")==id && field(row,"disposition")=="resolved" && !contains(decisions,x)) add(decisions,x) }
@@ -237,6 +304,5 @@ star_json_new '
         else if(!bad[id]) add(size(decisions) ? resolved : open,string(id))
     }
     r=object(); put(r,"open",open); put(r,"resolved",resolved); put(r,"unknowns",sorted(unknowns,"path,finding_id,message",1)); print json(r)
-' "$(cat "$work/origins")" "$(cat "$work/invalid")" "$(cat "$work/rows")" "$(cat "$work/unknowns")" "$source" > "$work/result"
-cat "$work/result"
-star_json_eval 'if(size(get(r,"unknowns"))) exit 1' < "$work/result" >/dev/null || exit 2
+    if(size(unknowns)) exit 2
+' "$(cat "$work/origins")" "$(cat "$work/invalid")" "$(cat "$work/rows")" "$(cat "$work/unknowns")" "$source"

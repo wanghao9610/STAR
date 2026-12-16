@@ -65,7 +65,7 @@ pass() { printf 'ok %s - %s\n' "$count" "$1"; }
 crlf() { awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$1" > "$1.converted"; mv "$1.converted" "$1"; }
 
 setup; prepare; finish 1; snapshot
-locks_before=$(find "$run" -name '.await.lock*' -type f -exec cksum {} \;)
+locks_before=$(find "$run" -name '.await.lock*' -type f -exec cksum {} +)
 for help_flag in -h --help; do
     result=$(bash "$TOOL" "$help_flag")
     [[ "$result" == Usage:* ]] || fail 'missing top-level help'
@@ -77,7 +77,7 @@ for help_flag in -h --help; do
     done
 done
 preserved
-eq "$(find "$run" -name '.await.lock*' -type f -exec cksum {} \;)" "$locks_before" 'help changed lock files'
+eq "$(find "$run" -name '.await.lock*' -type f -exec cksum {} +)" "$locks_before" 'help changed lock files'
 pass 'top-level and subcommand help succeeds without touching launch evidence or locks'
 
 setup; prepare; finish 1
@@ -302,4 +302,31 @@ if ! command -v flock >/dev/null 2>&1; then
     reject inspect; eq "$(cat "$run/.await.lock.pid")" unknown
     pass 'unknown lock owner is preserved and reported'
 fi
+
+# Unified real_absolute resolves symlinked ancestor directories across --run/--log/--output/--verified-output.
+setup
+link_run="$TEMP/link-to-case-$count"
+ln -s "$run" "$link_run"
+result=$(bash "$TOOL" prepare --run "$link_run" --pid 123 --log "$link_run/raw.log" --output "$link_run/result.json" --code-version source:abc123 --review-version review:def456 -- bash demo.sh)
+attempt=$result
+printf result > "$run/result.json"
+finish
+collect
+json 'if(!(equal(at(r,".status"),parse("\"acknowledged\"")) && equal(at(r,".receipt.outputs[0]"),at(r,".receipt.verified_outputs[0]")))) exit 1'
+eq "$(printf '%s\n' "$result" | star_json_get 'receipt.outputs[0]')" "$run/result.json"
+pass 'symlinked ancestor directories unify cleanly across prepare and acknowledge'
+
+# Lifecycle never invokes global sync.
+setup
+sync_probe="$TEMP/sync-probe-$count"
+mkdir -p "$sync_probe"
+printf '#!/bin/sh\necho invoked > "%s/called"\nexit 99\n' "$sync_probe" > "$sync_probe/sync"
+chmod +x "$sync_probe/sync"
+PATH="$sync_probe:$PATH" prepare
+printf result > "$output"
+PATH="$sync_probe:$PATH" finish
+PATH="$sync_probe:$PATH" cli inspect
+PATH="$sync_probe:$PATH" collect
+absent "$sync_probe/called"
+pass 'atomic temp+mv persists launch state and receipts without invoking global sync'
 printf 'PASS: %s launch-state shell regression cases\n' "$count"

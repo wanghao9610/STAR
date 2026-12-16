@@ -36,7 +36,7 @@ function scalar(s,    id) {
         if(s ~ /^[\[{}\]&*!|>@`]/ || index(s,": ") || index(s,"\t")) {parse_message="unsupported scalar syntax"; return 0}
         id=string(s)
     }
-    if(val(id) ~ /[<>]/) {parse_message="unfilled template placeholder"; return 0}
+    if(val(id) ~ /<[^<>[:space:]][^<>]*>/) {parse_message="unfilled template placeholder"; return 0}
     return id
 }
 function inline_list(s,    result,i,c,q,start,piece,id) {
@@ -64,7 +64,7 @@ function inline_list(s,    result,i,c,q,start,piece,id) {
 function doc_issue(n,code,message) { add(get(n,"unknowns"),issue(code,field(n,"path"),message)) }
 function document_record(record,    n,kind,fields,nf,f,i,j,k,text,lines,nlines,end,line,key,raw,nested,nn,v,list,child,nextline,opening,closing) {
     n=object(); kind=field(record,"kind"); put(n,"kind",string(kind)); put(n,"name",get(record,"name")); put(n,"path",get(record,"path")); put(n,"data",object()); put(n,"invalid",array()); put(n,"unknowns",array()); put(n,"body",string(""))
-    fields=kind=="plan" ? "parent prefix children depends_on exec_status exec_runs exec_run dropped" : "run source_plan status branch worktree"; nf=split(fields,f," ")
+    fields=kind=="plan" ? "parent prefix children depends_on exec_status exec_runs exec_run dropped" : "run source_plan status branch worktree reconstructed"; nf=split(fields,f," ")
     if(has(record,"read_error")) {for(i=1;i<=nf;i++) mark(n,f[i]); doc_issue(n,"unreadable",field(record,"read_error")); return n}
     text=field(record,"text")
     while((opening=index(text,"<!--")) && (closing=index(substr(text,opening+4),"-->"))) text=substr(text,1,opening-1) substr(text,opening+4+closing+2)
@@ -160,21 +160,89 @@ function walkcycle(n,edge,    path,i,j,nexts,nextpath,cycle,smallest,names,parts
     active_count--; active[path]=0; visited[path]=1
 }
 function cycles(edge,    i) { split("",active); split("",visited); active_count=0; for(i=0;i<size(G_nodes);i++) walkcycle(get(G_nodes,i),edge) }
-function checkrun(run,owner,    resolved,current,runs,i,name,path,lines,nlines,line,section,historical) {
-    resolved=owner; path=field(run,"path"); name=field(run,"name")
-    if(!owner && !invalid(run,"source_plan") && type(value(run,"source_plan"))!="null" && has(get(run,"data"),"source_plan")) resolved=resolution(data(run,"source_plan"),path,"source_plan")
+function is_reconstructed(run) { return !invalid(run,"reconstructed") && has(get(run,"data"),"reconstructed") && type(value(run,"reconstructed"))!="null" && data(run,"reconstructed")!="" && tolower(data(run,"reconstructed"))!="false" }
+function reconstructed_no_plan(s) { return s ~ /^\(none([[:space:]]*(—|--|-).*)?\)$/ }
+function has_outline(n,    lines,nlines,i,line,section,fence,width,token,ch,count) {
+    nlines=split(field(n,"body"),lines,"\n"); section=0; fence=""; width=0
+    for(i=1;i<=nlines;i++) {
+        line=lines[i]
+        if(line ~ /^ ? ? ?(```|~~~)/) {
+            token=line; sub(/^ ? ? ?/,"",token); ch=substr(token,1,1); count=0
+            while(substr(token,count+1,1)==ch) count++
+            if(!fence) { if(ch!="`" || index(substr(token,count+1),"`")==0) {fence=ch; width=count} }
+            else if(ch==fence && count>=width && substr(token,count+1) ~ /^[[:space:]]*$/) {fence=""; width=0}
+            continue
+        }
+        if(fence) continue
+        if(line ~ /^#{1,6}[[:space:]]+/) section=(tolower(line) ~ /^##[[:space:]]+(sub-plans([^[:alnum:]_-]|$)|子计划)/)
+        else if(section && line ~ /^[[:space:]]*[-*][[:space:]]+(\(outline\)|（概要）)([[:space:]]|$)/) return 1
+    }
+    return 0
+}
+function subtree_unavailable(n,seen,    path,children,kids,nk,kseen,i,j,c,cname,found,cpath,sub_unavail,live_dead,dropped_kids) {
+    if(!n) return 0
+    path=field(n,"path")
+    if(field(n,"inherited_drop")=="true") return 1
+    if(field(n,"inherited_drop")!="false") return 0
+    if(!invalid(n,"exec_status") && (data(n,"exec_status")=="abandoned" || data(n,"exec_status")=="skipped")) return 1
+    if(invalid(n,"children")) return 0
+    nk=0; split("",kids); split("",kseen)
+    children=value(n,"children")
+    if(type(children)=="array") {
+        for(i=0;i<size(children);i++) {
+            cname=val(get(children,i)); found=0
+            for(j=0;j<size(G_nodes);j++) if(field(get(G_nodes,j),"name")==cname) {found=get(G_nodes,j); break}
+            if(!found) return 0
+            cpath=field(found,"path")
+            if(!kseen[cpath]++) kids[++nk]=found
+        }
+    }
+    for(i=0;i<size(G_nodes);i++) {
+        c=get(G_nodes,i)
+        if(field(c,"parent")==path) {
+            cpath=field(c,"path")
+            if(!kseen[cpath]++) kids[++nk]=c
+        }
+    }
+    if(nk==0) return 0
+    if(has_outline(n)) return 0
+    if(index(seen,"\034" path "\034")) return 0
+    live_dead=0; dropped_kids=0
+    for(i=1;i<=nk;i++) {
+        c=kids[i]
+        if(field(c,"inherited_drop")=="true") { dropped_kids++; continue }
+        if(field(c,"inherited_drop")!="false") return 0
+        sub_unavail=subtree_unavailable(c, seen "\034" path "\034")
+        if(!sub_unavail) return 0
+        live_dead++
+    }
+    return (live_dead>0 || dropped_kids>0) ? 1 : 0
+}
+function checkrun(run,owner,    resolved,current,runs,i,name,path,lines,nlines,line,section,historical,reconstructed,fence,width,token,ch,count) {
+    resolved=owner; path=field(run,"path"); name=field(run,"name"); reconstructed=is_reconstructed(run)
+    if(!owner && !invalid(run,"source_plan") && type(value(run,"source_plan"))!="null" && has(get(run,"data"),"source_plan")) {
+        if(!(reconstructed && reconstructed_no_plan(data(run,"source_plan")))) resolved=resolution(data(run,"source_plan"),path,"source_plan")
+    }
     if(resolved) resolved=G_by_path[field(resolved,"path")]
     runs=get(resolved,"runs"); current=resolved && size(runs)>0 && val(get(runs,size(runs)-1))==name
     if(!invalid(run,"run") && data(run,"run")!=name) finding("run_name_mismatch",path,"Run field does not match directory/run name " name ".")
     if(!invalid(run,"source_plan")) {
         if(owner && data(run,"source_plan")!=field(owner,"name")) finding("source_plan_mismatch",path,"Run claimed by " field(owner,"name") " names source_plan " textvalue(value(run,"source_plan")) ".")
-        else if(!owner && (!value(run,"source_plan") || type(value(run,"source_plan"))=="null")) finding("missing_source_plan",path,"Run has no source_plan.")
+        else if(!owner && !reconstructed && (!value(run,"source_plan") || type(value(run,"source_plan"))=="null")) finding("missing_source_plan",path,"Run has no source_plan.")
     }
     historical=resolved && contains(runs,string(name)) && !current
     if(!historical && (terminal(data(run,"status")) || (current && !invalid(resolved,"exec_status") && terminal(data(resolved,"exec_status"))) || (current && field(resolved,"inherited_drop")=="true"))) {
-        nlines=split(field(run,"body"),lines,"\n"); section=0
+        nlines=split(field(run,"body"),lines,"\n"); section=0; fence=""; width=0
         for(i=1;i<=nlines;i++) {
             line=lines[i]
+            if(line ~ /^ ? ? ?(```|~~~)/) {
+                token=line; sub(/^ ? ? ?/,"",token); ch=substr(token,1,1); count=0
+                while(substr(token,count+1,1)==ch) count++
+                if(!fence) { if(ch!="`" || index(substr(token,count+1),"`")==0) {fence=ch; width=count} }
+                else if(ch==fence && count>=width && substr(token,count+1) ~ /^[[:space:]]*$/) {fence=""; width=0}
+                continue
+            }
+            if(fence) continue
             if(line ~ /^#{1,6}[[:space:]]+/) section=(tolower(line) ~ /^##[[:space:]]+(awaiting user([^[:alnum:]_]|$)|待用户执行)/)
             else if(section && line ~ /^[[:space:]]*[-*][[:space:]]+\[ \][[:space:]]+[^[:space:]]/ && tolower(line) !~ /<[^>]*>|【待定】|\[tbd\]/) finding("terminal_open_stop",path,"Terminal/dropped state still has an unchecked STOP command: " trim(line))
         }
@@ -223,7 +291,7 @@ function validate(state,    i,j,k,n,p,r,path,name,names,reported,children,child,
                     else finding("missing_dependency",path,"Dependency is not one unambiguous sibling prefix: " prefix ".")
                 } else {
                     dep=get(siblings,0); add(get(n,"deps"),get(dep,"path"))
-                    if(field(n,"inherited_drop")=="false" && (field(dep,"inherited_drop")=="true" || data(dep,"exec_status")=="abandoned" || data(dep,"exec_status")=="skipped")) finding("unavailable_dependency",path,"Active plan depends on dropped/abandoned plan " field(dep,"name") ".")
+                    if(field(n,"inherited_drop")=="false" && subtree_unavailable(dep,"")) finding("unavailable_dependency",path,"Active plan depends on dropped/abandoned plan " field(dep,"name") ".")
                 }
             }
         }

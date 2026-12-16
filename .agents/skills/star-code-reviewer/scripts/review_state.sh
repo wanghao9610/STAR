@@ -22,12 +22,28 @@ valid_path() {
 }
 source_path() {
     valid_path "$1" || return 1
-    case "$1/" in datas/*|inits/*|wkdrs/*|.git/*) return 1 ;; esac
+    case "$1/" in datas/*|inits/*|.git/*) return 1 ;; esac
+    case "$1/" in
+        wkdrs/*)
+            # Allow explicit non-markdown reproduction config files inside wkdrs/<run>/,
+            # while rejecting wkdrs/ directories, Markdown artifacts, REVIEW_STATE.md, and .await* markers.
+            [[ $1 != */ && ! -d "$root/$1" ]] || return 1
+            [[ ! "$root/$1" -ef "$state" ]] || return 1
+            local rest=${1#wkdrs/}
+            [[ $rest == */* ]] || return 1
+            local owner=${rest%%/*}
+            local base=${rest##*/}
+            case "$owner" in ''|.|..|dropped|reviews|results|digests|release|env_*|ideas_*|refs_*) return 1 ;; esac
+            case "$base" in ''|*.md|*.MD|REVIEW_STATE.md|.await|.await*) return 1 ;; esac
+            ;;
+    esac
 }
 hash_file() { git -C "$root" hash-object --no-filters -- "$1" 2>/dev/null; }
 hash_stream() { git -C "$root" hash-object --stdin 2>/dev/null; }
 scope_hash() {
-    local path=$1 file digest listing
+    local path=$1 file digest listing extra=''
+    local -a entries=() hash_abs=()
+    scope_tmp=''
     if [[ -L "$root/$path" || -f "$root/$path" ]]; then
         if [[ -L "$root/$path" ]]; then
             [[ ! -d "$root/$path" ]] || return 1
@@ -50,8 +66,42 @@ scope_hash() {
             done | sort) || return 1
         if [[ -n $listing ]]; then
             while IFS= read -r file; do
-                scope_hash "$file" || return 1
+                entries+=("$file")
+                if [[ -L "$root/$file" && -d "$root/$file" ]]; then
+                    return 1
+                fi
+                if [[ -f "$root/$file" ]]; then
+                    hash_abs+=("$root/$file")
+                fi
             done <<< "$listing"
+            if [[ ${#hash_abs[@]} -gt 0 ]]; then
+                scope_tmp=$(mktemp "${TMPDIR:-/tmp}/star-review-hash.XXXXXX") || return 1
+                trap 'rm -f -- "${scope_tmp:-}"' EXIT
+                # All paths are absolute (leading '/'), so git --stdin-paths never unquotes them.
+                if ! printf '%s\n' "${hash_abs[@]}" | git -C "$root" hash-object --no-filters --stdin-paths > "$scope_tmp" 2>/dev/null; then
+                    rm -f -- "$scope_tmp"; scope_tmp=''; return 1
+                fi
+                exec 3< "$scope_tmp"
+            fi
+            for file in "${entries[@]}"; do
+                if [[ -L "$root/$file" ]]; then
+                    printf 'link\t%s\n' "$(readlink "$root/$file")"
+                fi
+                if [[ -f "$root/$file" ]]; then
+                    if ! IFS= read -r digest <&3; then
+                        exec 3<&-; rm -f -- "$scope_tmp"; scope_tmp=''; return 1
+                    fi
+                    printf 'file\t%s\t%s\n' "$file" "$digest"
+                fi
+            done
+            if [[ ${#hash_abs[@]} -gt 0 ]]; then
+                if IFS= read -r extra <&3; then
+                    exec 3<&-; rm -f -- "$scope_tmp"; scope_tmp=''; return 1
+                fi
+                exec 3<&-
+                rm -f -- "$scope_tmp"
+                scope_tmp=''
+            fi
         fi
     elif [[ -e "$root/$path" ]]; then
         return 1
