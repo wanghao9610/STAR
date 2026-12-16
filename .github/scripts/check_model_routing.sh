@@ -462,12 +462,13 @@ note "--kimi-pool preserves quoted dotted names, provider fields, nested overrid
 
 # Unsupported forms are rejected as a whole, without either a partial update or
 # a backup. Lack of a final newline does not change a no-op configuration.
-for layout in inline multiline dotted array-table invalid-number invalid-date; do
+for layout in inline multiline dotted array-table secondary-array-table invalid-number invalid-date; do
 	case "${layout}" in
 		inline) printf '[models.k3]\nmodel = "k3"\nextra = { enabled = true }\n' > "${cfg}" ;;
 		multiline) printf '[models.k3]\nmodel = "k3"\nsupport_efforts = [\n"high"\n]\n' > "${cfg}" ;;
 		dotted) printf 'models.k3.model = "k3"\n' > "${cfg}" ;;
 		array-table) printf '[[models.k3]]\nmodel = "k3"\n' > "${cfg}" ;;
+		secondary-array-table) printf '[models.k3]\nmodel = "k3"\n[[secondary_model]]\ndefault_model = "k3"\n' > "${cfg}" ;;
 		invalid-number) printf '[models.k3]\nmodel = "k3"\nsize = 01\n' > "${cfg}" ;;
 		invalid-date) printf '[models.k3]\nmodel = "k3"\ncreated = 2026-02-30\n' > "${cfg}" ;;
 	esac
@@ -492,6 +493,69 @@ if (cd "${PROJECT}" && KIMI_CODE_HOME="${TMP_DIR}/nowhere" bash execs/configure.
 	fail "--kimi-pool ran without a config.toml"
 fi
 note "--kimi-pool refuses a missing config"
+
+# P0 regression: .kimi-code/hooks/install.sh appends [[hooks]] array-of-tables
+# blocks into config.toml; --kimi-pool must preserve non-models/non-secondary_model
+# [[...]] blocks verbatim in both installation orders, isolate its summary to kimi,
+# and distinguish "already registered" from "skipped as unavailable".
+KIMI_ORDER1="${TMP_DIR}/kimi-order1"
+KIMI_ORDER2="${TMP_DIR}/kimi-order2"
+mkdir -p "${KIMI_ORDER1}" "${KIMI_ORDER2}"
+for dir in "${KIMI_ORDER1}" "${KIMI_ORDER2}"; do
+	cat > "${dir}/config.toml" <<'EOF'
+[models.kimi-k3]
+provider = "managed:kimi-code"
+model = "k3"
+support_efforts = ["low", "high", "max"]
+default_effort = "high"
+
+[[custom_plugins]]
+name = "keep-opaque"
+meta = { nested = true }
+EOF
+done
+write_env \
+	'STAR_PLAN_MODEL=kimi:kimi-k3@max,cursor:cursor-ignored,devin:devin-ignored' \
+	'STAR_EXEC_MODEL=kimi:kimi-k3@high,qwen:qwen-ignored' \
+	'STAR_READ_MODEL=claude:claude-ignored'
+# Order 1: install.sh first, then configure.sh --kimi-pool.
+KIMI_CODE_HOME="${KIMI_ORDER1}" bash "${ROOT_DIR}/.kimi-code/hooks/install.sh" >/dev/null
+order1_out="$(cd "${PROJECT}" && KIMI_CODE_HOME="${KIMI_ORDER1}" bash execs/configure.sh --kimi-pool 2>&1)"
+for hook_cmd in '.kimi-code/hooks/star_model_id.sh' '.kimi-code/hooks/star_memory.sh' '.kimi-code/hooks/star_commit_guard.sh' 'meta = { nested = true }'; do
+	grep -Fq "${hook_cmd}" "${KIMI_ORDER1}/config.toml" || fail "Order 1 lost opaque array-table content: ${hook_cmd}"
+done
+grep -Fq '"kimi-k3-max" = "STAR plan tier: kimi-k3 at max effort."' "${KIMI_ORDER1}/config.toml" ||
+	fail "Order 1 did not register kimi-k3-max after install.sh"
+grep -Fq 'gives Kimi Code at dispatch: model alias kimi-k3-max' <<<"${order1_out}" ||
+	fail "--kimi-pool omitted kimi summary"
+if grep -Eq 'gives (cursor|Devin|Qwen Code|Claude Code)|stamped into' <<<"${order1_out}"; then
+	fail "--kimi-pool printed non-kimi harness summary: ${order1_out}"
+fi
+order1_again="$(cd "${PROJECT}" && KIMI_CODE_HOME="${KIMI_ORDER1}" bash execs/configure.sh --kimi-pool 2>&1)"
+grep -Fq 'all configured Kimi entries are already registered; config unchanged.' <<<"${order1_again}" ||
+	fail "--kimi-pool did not report all-already-registered distinctly: ${order1_again}"
+# Order 2: configure.sh --kimi-pool first, then install.sh, then --kimi-pool again.
+(cd "${PROJECT}" && KIMI_CODE_HOME="${KIMI_ORDER2}" bash execs/configure.sh --kimi-pool >/dev/null)
+KIMI_CODE_HOME="${KIMI_ORDER2}" bash "${ROOT_DIR}/.kimi-code/hooks/install.sh" >/dev/null
+before_order2="$(cksum "${KIMI_ORDER2}/config.toml")"
+order2_again="$(cd "${PROJECT}" && KIMI_CODE_HOME="${KIMI_ORDER2}" bash execs/configure.sh --kimi-pool 2>&1)"
+[[ "$(cksum "${KIMI_ORDER2}/config.toml")" == "${before_order2}" ]] ||
+	fail "Order 2 --kimi-pool was not idempotent after install.sh"
+for hook_cmd in '.kimi-code/hooks/star_model_id.sh' '.kimi-code/hooks/star_memory.sh' '.kimi-code/hooks/star_commit_guard.sh'; do
+	grep -Fq "${hook_cmd}" "${KIMI_ORDER2}/config.toml" || fail "Order 2 lost hook block: ${hook_cmd}"
+done
+grep -Fq 'all configured Kimi entries are already registered; config unchanged.' <<<"${order2_again}" ||
+	fail "Order 2 re-run message wrong: ${order2_again}"
+# Distinguish all-unavailable vs mixed already-registered + unavailable.
+write_env 'STAR_PLAN_MODEL=kimi:ghost@high' 'STAR_EXEC_MODEL=' 'STAR_READ_MODEL='
+unavail_out="$(cd "${PROJECT}" && KIMI_CODE_HOME="${KIMI_ORDER1}" bash execs/configure.sh --kimi-pool 2>&1)"
+grep -Fq 'all configured Kimi entries were skipped as unavailable; config unchanged.' <<<"${unavail_out}" ||
+	fail "--kimi-pool did not distinguish all-skipped unavailable entries: ${unavail_out}"
+write_env 'STAR_PLAN_MODEL=kimi:kimi-k3@max' 'STAR_EXEC_MODEL=kimi:ghost' 'STAR_READ_MODEL='
+mixed_out="$(cd "${PROJECT}" && KIMI_CODE_HOME="${KIMI_ORDER1}" bash execs/configure.sh --kimi-pool 2>&1)"
+grep -Fq 'available Kimi entries are already registered; remaining entries were skipped as unavailable; config unchanged.' <<<"${mixed_out}" ||
+	fail "--kimi-pool did not distinguish mixed registered + unavailable entries: ${mixed_out}"
+note "--kimi-pool coexists with .kimi-code/hooks/install.sh in both orders, isolates summary to kimi, and distinguishes already-registered vs unavailable"
 
 # Only positive numeric suffixes are depths. Zero and unknown suffixes belong to
 # the model name; leading zeros on a positive number do not change its validity.
@@ -534,6 +598,85 @@ expect_model "${PROJECT}/.qwen/agents/star-plan.md" qwen-plan
 expect_model "${PROJECT}/.claude/skills/star-flow-status/SKILL.md" claude-read
 note "--harnesses changes only the selected tree"
 
+# Summary & validation coverage: DSH reporting, Claude PLAN/EXEC without @depth,
+# Qwen @depth ignored notice, Devin bounded-profile summary names, and warnings
+# for unrecognized <tag>: prefixes.
+write_env \
+	'STAR_PLAN_MODEL=claude:opus,dsh:deepseek-r1@high,qwen:qwen-max@high,devin:devin-plan,cluade:typo-model' \
+	'STAR_EXEC_MODEL=claude:sonnet,dsh:deepseek-v3,openai:gpt-5' \
+	'STAR_READ_MODEL=devin:devin-read'
+summary_out="$(models_output)"
+for expected in \
+	'STAR_PLAN_MODEL in .env gives Claude Code at dispatch: model opus; no model stamp is required.' \
+	'STAR_EXEC_MODEL in .env gives Claude Code at dispatch: model sonnet; no model stamp is required.' \
+	"STAR_PLAN_MODEL in .env resolves to deepseek-r1 (@high) for DSH, but DSH's subagent tool exposes no per-dispatch model or depth selector" \
+	"STAR_EXEC_MODEL in .env resolves to deepseek-v3 for DSH, but DSH's subagent tool exposes no per-dispatch model selector" \
+	'STAR_PLAN_MODEL in .env gives Qwen Code: qwen-max stamped into .qwen/agents/star-plan.md; @high is ignored because Qwen Code exposes no per-agent depth.' \
+	'STAR_PLAN_MODEL in .env gives Devin: devin-plan stamped into .devin/agents/star-plan.md and .devin/agents/star-plan-blind.md.' \
+	'STAR_READ_MODEL in .env gives Devin: devin-read stamped into .devin/agents/star-read.md and .devin/agents/star-read-local.md.' \
+	"WARNING: STAR_PLAN_MODEL in .env contains unrecognized harness prefix 'cluade:' in 'cluade:typo-model'" \
+	"WARNING: STAR_EXEC_MODEL in .env contains unrecognized harness prefix 'openai:' in 'openai:gpt-5'"; do
+	grep -Fq "${expected}" <<<"${summary_out}" || fail "summary missing expected line: ${expected}\n--- output ---\n${summary_out}"
+done
+expect_model "${PROJECT}/.qwen/agents/star-plan.md" qwen-max
+note "configure.sh summarizes DSH, Claude PLAN/EXEC without depth, Qwen ignored depth, Devin read-only profiles, and unrecognized tag prefixes"
+
+# Stale-stamp warning on ordinary runs (preserving non-clobber) and --reset to
+# restore shipped defaults (both per-harness and full).
+write_env 'STAR_PLAN_MODEL=' 'STAR_EXEC_MODEL=' 'STAR_READ_MODEL='
+stale_out="$(models_output)"
+for expected in \
+	'WARNING: STAR_READ_MODEL is empty for claude, but .claude/skills/star-flow-status/SKILL.md still has non-default stamp' \
+	'WARNING: STAR_PLAN_MODEL sets no depth for claude, but non-default effort stamps remain on disk' \
+	'WARNING: STAR_PLAN_MODEL is empty for cursor, but .cursor/agents/star-plan.md still has non-default stamp' \
+	'WARNING: STAR_PLAN_MODEL is empty for qwen, but .qwen/agents/star-plan.md still has non-default stamp' \
+	'WARNING: STAR_PLAN_MODEL is empty for devin, but .devin/agents/star-plan.md still has non-default stamp' \
+	'WARNING: STAR_PLAN_MODEL is empty for devin, but .devin/agents/star-plan-blind.md still has non-default stamp'; do
+	grep -Fq "${expected}" <<<"${stale_out}" || fail "stale-stamp warning missing: ${expected}\n--- output ---\n${stale_out}"
+done
+# Ordinary run must still preserve existing stamps (non-clobber contract).
+expect_plain_model "${PROJECT}/.cursor/agents/star-plan.md" cursor-only
+expect_model "${PROJECT}/.qwen/agents/star-plan.md" qwen-max
+expect_model "${PROJECT}/.devin/agents/star-plan-blind.md" devin-plan
+expect_effort "${PROJECT}/.claude/skills/star-plan-executor/SKILL.md" xhigh
+
+# --reset cannot combine with --kimi-pool.
+if models_output --reset --kimi-pool >/dev/null 2>&1; then
+	fail "configure.sh accepted --reset --kimi-pool"
+fi
+# Scoped --reset restores only the selected harness.
+models_output --reset --harnesses cursor >/dev/null
+for tier in plan exec read; do
+	expect_plain_model "${PROJECT}/.cursor/agents/star-${tier}.md" inherit
+done
+expect_model "${PROJECT}/.qwen/agents/star-plan.md" qwen-max
+# Full --reset restores all shipped defaults across Claude, Cursor, Qwen, Devin.
+models_output --reset >/dev/null
+for tier in plan exec read; do
+	expect_plain_model "${PROJECT}/.cursor/agents/star-${tier}.md" inherit
+	expect_plain_model "${PROJECT}/.qwen/agents/star-${tier}.md" inherit
+	! grep -q '^effort:' "${PROJECT}/.claude/agents/star-${tier}.md" ||
+		fail "--reset left effort on .claude/agents/star-${tier}.md"
+done
+for devin_agent in star-plan star-exec star-read star-plan-blind star-read-local; do
+	! grep -q '^model:' "${PROJECT}/.devin/agents/${devin_agent}.md" ||
+		fail "--reset left model on .devin/agents/${devin_agent}.md"
+done
+for skill in star-flow-status star-expt-digest; do
+	expect_plain_model "${PROJECT}/.claude/skills/${skill}/SKILL.md" sonnet
+	grep -Fqx 'effort: medium' "${PROJECT}/.claude/skills/${skill}/SKILL.md" ||
+		fail "--reset did not restore effort: medium on .claude/skills/${skill}/SKILL.md"
+done
+for skill in star-plan-executor star-code-reviewer; do
+	! grep -q '^effort:' "${PROJECT}/.claude/skills/${skill}/SKILL.md" ||
+		fail "--reset left effort on .claude/skills/${skill}/SKILL.md"
+done
+# After --reset, an empty .env emits no stale-stamp warnings.
+clean_after_reset="$(models_output)"
+! grep -Fq 'still has non-default stamp' <<<"${clean_after_reset}" || fail "stale-stamp warning persisted after --reset"
+! grep -Fq 'non-default effort stamps remain' <<<"${clean_after_reset}" || fail "stale effort warning persisted after --reset"
+note "empty keys warn on stale stamps without clobbering; --reset restores shipped defaults cleanly"
+
 # The tier lists in execs/configure.sh duplicate the roster's Tier column, and a skill
 # that changes tier in one and not the other takes the wrong depth with nothing said.
 roster_tier_skills() { # $1 = plan, exec, or read
@@ -559,16 +702,29 @@ for tier in plan exec read; do
 done
 note "the depth-stamp tier lists match the conventions §10 roster"
 
+DELEGATING_SKILLS=(
+	star-code-architect
+	star-code-reviewer
+	star-expt-analyst
+	star-idea-storm
+	star-metd-summarize
+	star-plan-coach
+	star-plan-executor
+	star-plan-reviser
+	star-proj-adopt
+	star-refs-reviewer
+)
 for tree in .agents .claude .cursor .dsh .kimi-code .pi .qwen; do
-	while IFS= read -r file; do
+	for skill in "${DELEGATING_SKILLS[@]}"; do
+		file="${ROOT_DIR}/${tree}/skills/${skill}/SKILL.md"
 		grep -Fq 'Passing a tier model' "${file}" || fail "${file} lacks the tier-model entry"
 		grep -Eq '^\*\*Passing a tier model.*§6.*§10\.8.*§13' "${file}" || fail "${file} does not route delegation to shared scope, tier and harness rules"
-	done < <(find -L "${ROOT_DIR}/${tree}/skills" -type f -name SKILL.md)
+	done
 	for skill in star-flow-status star-expt-digest; do
 		grep -Eq '^\*\*Tier:\*\* READ\.' "${ROOT_DIR}/${tree}/skills/${skill}/SKILL.md" || fail "${tree} ${skill} lacks its READ Tier line"
 	done
 done
-note "seven trees retain tier-model entries, and flow-status and digest name their READ tier"
+note "seven trees retain tier-model entries on delegating skills, and flow-status and digest name their READ tier"
 
 # Dispatch policy lives once in the harness adapter; manifests link to it above.
 cursor_adapter=$(harness_adapter Cursor)
@@ -998,3 +1154,294 @@ for mode in '--diff' ''; do
 		{ cat "${TMP_DIR}/update.log"; fail "claude ${mode:-update} omitted missing resolver allow-rule warning"; }
 done
 note "kept config warnings cover Claude shell gate and resolver rule in --diff and update without duplicating Antigravity"
+
+# Valid-JSON structural hook drift across wrapped configs (.claude/settings.json,
+# .codex/hooks.json, .cursor/hooks.json, .qwen/settings.json), preserving custom
+# hooks, plus Qwen resolver rule and Pi settings notices.
+(cd "${CLAUDE_PROJECT}" && source .agents/scripts/json.sh && star_json_eval '
+	h=get(r,"hooks"); delete h_dummy
+	pre=get(h,"PreToolUse")
+	for(i=0;i<size(pre);i++) {
+		x=get(pre,i); arr=get(x,"hooks"); narr=array()
+		for(j=0;j<size(arr);j++) {
+			hk=get(arr,j)
+			if(index(field(hk,"command"),"star_bash_gate")) continue
+			add(narr,hk)
+		}
+		put(x,"hooks",narr)
+	}
+	# Add a custom user hook and drop SubagentStart.
+	ss=at(h,"SessionStart[0]"); ssh=get(ss,"hooks")
+	custom=object(); put(custom,"type",string("command")); put(custom,"command",string("bash .claude/hooks/star_custom_local.sh"))
+	add(ssh,custom)
+	nh=object()
+	for(i=1;i<=size(h);i++) { k=keys[h,i]; if(k!="SubagentStart") put(nh,k,get(h,k)) }
+	put(r,"hooks",nh); print json(r)' < "${UPSTREAM}/.claude/settings.json" > "${CLAUDE_PROJECT}/.claude/settings.json") ||
+	fail "could not build valid drifted Claude settings.json"
+(cd "${CLAUDE_PROJECT}" && bash execs/update.sh --diff) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "claude --diff over valid drifted settings.json"; }
+for expected in 'star_bash_gate.sh (missing)' 'star_memory.sh [SubagentStart] (missing)' 'star_model_id.sh [SubagentStart] (missing)'; do
+	grep -Fq "${expected}" "${TMP_DIR}/update.log" || { cat "${TMP_DIR}/update.log"; fail "Claude structural drift omitted ${expected}"; }
+done
+! grep -Fq 'star_custom_local.sh' "${TMP_DIR}/update.log" || fail "Claude structural drift flagged a custom hook"
+! grep -Fq 'does not register the STAR' "${TMP_DIR}/update.log" || fail "Claude valid-JSON drift duplicated grep fallback"
+# Canonical Claude settings + custom hook only -> silent.
+(cd "${CLAUDE_PROJECT}" && source .agents/scripts/json.sh && star_json_eval '
+	ss=at(r,"hooks.SessionStart[0]"); ssh=get(ss,"hooks")
+	custom=object(); put(custom,"type",string("command")); put(custom,"command",string("bash .claude/hooks/star_custom_local.sh"))
+	add(ssh,custom); print json(r)' < "${UPSTREAM}/.claude/settings.json" > "${CLAUDE_PROJECT}/.claude/settings.json") ||
+	fail "could not build custom Claude settings.json"
+(cd "${CLAUDE_PROJECT}" && bash execs/update.sh --diff) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "claude --diff over custom settings.json"; }
+! grep -Fq 'outdated or missing STAR hook registrations' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "Claude custom-only hook drew drift warning"; }
+note "Claude structural hook drift checks SubagentStart and PreToolUse while preserving custom hooks"
+
+# Codex adopt: installs .codex tree, creates .agents/plugins/marketplace.json
+# symlink, emits /hooks approval notice on install/update (silent on no-op),
+# and detects structural drift in .codex/hooks.json.
+CODEX_PROJECT="${TMP_DIR}/codex-project"
+mkdir -p "${CODEX_PROJECT}"
+git -C "${CODEX_PROJECT}" init -q
+printf 'STAR_REPOSITORY='"'"'file://%s'"'"'\nSTAR_HARNESSES=codex\n' "${UPSTREAM}" > "${CODEX_PROJECT}/.env"
+(cd "${CODEX_PROJECT}" && bash "${UPSTREAM}/execs/update.sh" --adopt --harnesses codex) \
+	> "${TMP_DIR}/update.log" 2>&1 || { cat "${TMP_DIR}/update.log"; fail "codex adopt"; }
+[[ -L "${CODEX_PROJECT}/.agents/plugins/marketplace.json" ]] || fail "codex adopt did not create marketplace symlink"
+[[ "$(readlink "${CODEX_PROJECT}/.agents/plugins/marketplace.json")" == "../../.codex/plugins/marketplace.json" ]] ||
+	fail "codex marketplace symlink target mismatch"
+grep -Fq 'Run /hooks in the Codex CLI and approve them' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "codex adopt omitted /hooks approval notice"; }
+git -C "${CODEX_PROJECT}" add -A
+git -C "${CODEX_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm codex
+# No-op update must NOT emit /hooks approval notice.
+(cd "${CODEX_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "codex no-op update"; }
+! grep -Fq 'Run /hooks in the Codex CLI' "${TMP_DIR}/update.log" ||
+	fail "codex no-op update spammed /hooks approval notice"
+# Updating a changed .codex/hooks/* script triggers the /hooks approval notice.
+printf '\n# older hook\n' >> "${CODEX_PROJECT}/.codex/hooks/star_model_id.sh"
+git -C "${CODEX_PROJECT}" add .codex/hooks/star_model_id.sh
+git -C "${CODEX_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm stale-hook
+(cd "${CODEX_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "codex hook update"; }
+grep -Fq 'Run /hooks in the Codex CLI and approve them' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "codex hook update omitted /hooks approval notice"; }
+# Structural drift on .codex/hooks.json (drifted matcher + custom hook).
+(cd "${CODEX_PROJECT}" && source .agents/scripts/json.sh && star_json_eval '
+	pre=at(r,"hooks.PreToolUse[0]"); put(pre,"matcher",string("Shell"))
+	ss=at(r,"hooks.SessionStart[0]"); ssh=get(ss,"hooks")
+	custom=object(); put(custom,"type",string("command")); put(custom,"command",string(".codex/hooks/star_custom.sh"))
+	add(ssh,custom); print json(r)' < "${UPSTREAM}/.codex/hooks.json" > "${CODEX_PROJECT}/.codex/hooks.json") ||
+	fail "could not build drifted codex hooks.json"
+(cd "${CODEX_PROJECT}" && bash execs/update.sh --diff) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "codex --diff over drifted hooks.json"; }
+grep -Fq 'star_commit_guard.sh (outdated registration)' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "codex structural drift omitted star_commit_guard.sh"; }
+! grep -Fq 'star_custom.sh' "${TMP_DIR}/update.log" || fail "codex structural drift flagged custom hook"
+note "codex adopt links marketplace, emits /hooks notice only on install/change, and validates .codex/hooks.json structurally"
+
+# Cursor + Qwen: structural hook drift on .cursor/hooks.json and .qwen/settings.json,
+# Qwen resolver-rule notice, .cursorignore in PROJECT_CONFIGS, AGENTS.md vs
+# .cursor/rules/agent-instructions.mdc divergence, and dirty-tree refusal.
+CQ_PROJECT="${TMP_DIR}/cursor-qwen-project"
+mkdir -p "${CQ_PROJECT}"
+git -C "${CQ_PROJECT}" init -q
+printf 'datas/\ninits/\nwkdrs/\n.star/memory/local/\n' > "${CQ_PROJECT}/.gitignore"
+printf 'STAR_REPOSITORY='"'"'file://%s'"'"'\nSTAR_HARNESSES=cursor,qwen\n' "${UPSTREAM}" > "${CQ_PROJECT}/.env"
+(cd "${CQ_PROJECT}" && bash "${UPSTREAM}/execs/update.sh" --adopt --harnesses cursor,qwen) \
+	> "${TMP_DIR}/update.log" 2>&1 || { cat "${TMP_DIR}/update.log"; fail "cursor,qwen adopt"; }
+grep -Fq 'does not ignore .env' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "adopt .gitignore check did not warn on missing .env"; }
+! grep -Fq '.pi/npm/' "${TMP_DIR}/update.log" ||
+	fail "non-pi adopt warned about .pi/npm/ in .gitignore"
+[[ -f "${CQ_PROJECT}/.cursorignore" ]] || fail "cursor adopt omitted .cursorignore"
+git -C "${CQ_PROJECT}" add -A
+git -C "${CQ_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm cq-init
+
+# Dirty-tree refusal on an uncommitted edit to a STAR-managed file, lifted by --force.
+printf '# uncommitted local edit\n' >> "${CQ_PROJECT}/docs/mds/star-workflow/research-workflow-conventions.md"
+if (cd "${CQ_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1; then
+	fail "update.sh overwrote an uncommitted edit without --force"
+fi
+grep -Fq 'uncommitted changes' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "dirty-tree refusal missing diagnostic"; }
+grep -Fq '# uncommitted local edit' "${CQ_PROJECT}/docs/mds/star-workflow/research-workflow-conventions.md" ||
+	fail "dirty-tree refusal modified the working file"
+(cd "${CQ_PROJECT}" && bash execs/update.sh --force) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "update.sh --force failed on dirty tree"; }
+cmp -s "${UPSTREAM}/docs/mds/star-workflow/research-workflow-conventions.md" \
+	"${CQ_PROJECT}/docs/mds/star-workflow/research-workflow-conventions.md" ||
+	fail "update.sh --force did not restore dirty managed file"
+
+# .cursorignore as PROJECT_CONFIG: installed when missing, kept when customized.
+rm -f "${CQ_PROJECT}/.cursorignore"
+git -C "${CQ_PROJECT}" add -u .cursorignore
+git -C "${CQ_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm drop-cursorignore
+(cd "${CQ_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "update restoring missing .cursorignore"; }
+grep -Fq 'Installed .cursorignore (project config)' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "missing .cursorignore install log"; }
+printf 'custom_ignore/\n' >> "${CQ_PROJECT}/.cursorignore"
+printf '\n# Local AGENTS addition\n' >> "${CQ_PROJECT}/AGENTS.md"
+git -C "${CQ_PROJECT}" add .cursorignore AGENTS.md
+git -C "${CQ_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm custom-docs
+
+# Drifted .cursor/hooks.json (missing star_memory.sh) and .qwen/settings.json
+# (drifted timeout + missing resolver rule).
+(cd "${CQ_PROJECT}" && source .agents/scripts/json.sh && star_json_eval '
+	ss=at(r,"hooks.sessionStart"); nss=array()
+	for(i=0;i<size(ss);i++) { hk=get(ss,i); if(!index(field(hk,"command"),"star_memory")) add(nss,hk) }
+	custom=object(); put(custom,"command",string("./.cursor/hooks/star_local.sh")); add(nss,custom)
+	put(get(r,"hooks"),"sessionStart",nss); print json(r)' < "${UPSTREAM}/.cursor/hooks.json" > "${CQ_PROJECT}/.cursor/hooks.json") ||
+	fail "could not build drifted cursor hooks.json"
+(cd "${CQ_PROJECT}" && source .agents/scripts/json.sh && star_json_eval '
+	pre=at(r,"hooks.PreToolUse")
+	for(i=0;i<size(pre);i++) {
+		arr=get(get(pre,i),"hooks")
+		for(j=0;j<size(arr);j++) { hk=get(arr,j); if(index(field(hk,"command"),"star_commit_guard")) put(hk,"timeout",number(1000)) }
+	}
+	allow=at(r,"permissions.allow"); nallow=array()
+	for(i=0;i<size(allow);i++) { if(!index(val(get(allow,i)),"star_model_id.sh --resolve")) add(nallow,get(allow,i)) }
+	put(get(r,"permissions"),"allow",nallow); print json(r)' < "${UPSTREAM}/.qwen/settings.json" > "${CQ_PROJECT}/.qwen/settings.json") ||
+	fail "could not build drifted qwen settings.json"
+
+(cd "${CQ_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "cursor,qwen update over drifted configs"; }
+for expected in \
+	'AGENTS.md was kept and differs from upstream' \
+	'AGENTS.md and .cursor/rules/agent-instructions.mdc have diverged from each other' \
+	'.cursor/hooks.json was kept; outdated or missing STAR hook registrations: star_memory.sh (missing).' \
+	'.qwen/settings.json was kept; outdated or missing STAR hook registrations: star_commit_guard.sh (outdated registration).' \
+	'.qwen/settings.json does not allow the model-id resolver' \
+	'Bash(bash .qwen/hooks/star_model_id.sh --resolve *)'; do
+	grep -Fq "${expected}" "${TMP_DIR}/update.log" ||
+		{ cat "${TMP_DIR}/update.log"; fail "cursor/qwen update omitted expected notice: ${expected}"; }
+done
+grep -Fq 'custom_ignore/' "${CQ_PROJECT}/.cursorignore" || fail "ordinary update overwrote customized .cursorignore"
+note "dirty-tree refusal, .cursorignore config handling, AGENTS/Cursor rule divergence, and Cursor/Qwen hook & resolver checks work"
+
+# Pi adopt: .gitignore warns on .env + .pi/{npm,git,sessions}/, note_pi_settings
+# checks kept .pi/settings.json, and --skill syncs Pi runtime paths (.pi/agents,
+# .pi/extensions/star-subagent).
+PI_PROJECT="${TMP_DIR}/pi-project"
+mkdir -p "${PI_PROJECT}"
+git -C "${PI_PROJECT}" init -q
+printf 'datas/\ninits/\nwkdrs/\n.star/memory/local/\n' > "${PI_PROJECT}/.gitignore"
+printf 'STAR_REPOSITORY='"'"'file://%s'"'"'\nSTAR_HARNESSES=pi\n' "${UPSTREAM}" > "${PI_PROJECT}/.env"
+(cd "${PI_PROJECT}" && bash "${UPSTREAM}/execs/update.sh" --adopt --harnesses pi) \
+	> "${TMP_DIR}/update.log" 2>&1 || { cat "${TMP_DIR}/update.log"; fail "pi adopt"; }
+for entry in '.env' '.pi/npm/' '.pi/git/' '.pi/sessions/'; do
+	grep -Fq "${entry}" "${TMP_DIR}/update.log" ||
+		{ cat "${TMP_DIR}/update.log"; fail "pi adopt .gitignore warning omitted ${entry}"; }
+done
+git -C "${PI_PROJECT}" add -A
+git -C "${PI_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm pi-init
+printf '{"skills": []}\n' > "${PI_PROJECT}/.pi/settings.json"
+(cd "${PI_PROJECT}" && bash execs/update.sh --dry-run) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "pi --dry-run over drifted settings.json"; }
+grep -Fq '.pi/settings.json was kept and is missing' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "note_pi_settings did not warn on missing .pi/settings.json keys"; }
+rm -rf "${PI_PROJECT}/.pi/agents" "${PI_PROJECT}/.pi/extensions/star-subagent"
+(cd "${PI_PROJECT}" && bash execs/update.sh --force --skill star-flow-status --harnesses pi) \
+	> "${TMP_DIR}/update.log" 2>&1 || { cat "${TMP_DIR}/update.log"; fail "pi skill-sync"; }
+[[ -d "${PI_PROJECT}/.pi/agents" && -f "${PI_PROJECT}/.pi/extensions/star-subagent/index.ts" ]] ||
+	fail "pi --skill update omitted .pi/agents or .pi/extensions/star-subagent"
+note "pi adopt .gitignore warning, note_pi_settings, and pi skill-sync runtime paths work"
+
+# Kimi + DSH post-adopt & post-update notices, RETIRED_STAR_PATHS detection &
+# --prune-retired, --dry-run alias, and single-pass self-update re-exec.
+KD_PROJECT="${TMP_DIR}/kimi-dsh-project"
+mkdir -p "${KD_PROJECT}"
+git -C "${KD_PROJECT}" init -q
+printf 'STAR_REPOSITORY='"'"'file://%s'"'"'\nSTAR_HARNESSES=kimi,dsh,claude,agy\n' "${UPSTREAM}" > "${KD_PROJECT}/.env"
+(cd "${KD_PROJECT}" && bash "${UPSTREAM}/execs/update.sh" --adopt --harnesses kimi,dsh,claude,agy) \
+	> "${TMP_DIR}/update.log" 2>&1 || { cat "${TMP_DIR}/update.log"; fail "kimi,dsh adopt"; }
+for expected in \
+	'bash .kimi-code/hooks/install.sh' \
+	'/plugins install ./.kimi-code/plugins/star' \
+	'bash .dsh/hooks/install.sh' \
+	'dsh plugin --profile <name> add ./.dsh/commands/star'; do
+	grep -Fq "${expected}" "${TMP_DIR}/update.log" ||
+		{ cat "${TMP_DIR}/update.log"; fail "kimi,dsh adopt omitted notice: ${expected}"; }
+done
+git -C "${KD_PROJECT}" add -A
+git -C "${KD_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm kd-init
+# No-op update must NOT emit Kimi/DSH reinstall notices.
+(cd "${KD_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "kimi,dsh no-op update"; }
+! grep -Fq 'bash .kimi-code/hooks/install.sh' "${TMP_DIR}/update.log" || fail "no-op update emitted Kimi hooks notice"
+! grep -Fq 'dsh plugin --profile <name> add ./.dsh/commands/star' "${TMP_DIR}/update.log" || fail "no-op update emitted DSH commands notice"
+# Updating changed Kimi hooks + DSH commands triggers only those two notices.
+printf '\n# older kimi hook\n' >> "${KD_PROJECT}/.kimi-code/hooks/star_model_id.sh"
+printf '\n// older dsh command\n' >> "${KD_PROJECT}/.dsh/commands/star/lib/index.js"
+git -C "${KD_PROJECT}" add .kimi-code/hooks/star_model_id.sh .dsh/commands/star/lib/index.js
+git -C "${KD_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm stale-kd
+(cd "${KD_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "kimi,dsh targeted update"; }
+grep -Fq 'bash .kimi-code/hooks/install.sh' "${TMP_DIR}/update.log" || fail "updated Kimi hook omitted reinstall notice"
+grep -Fq 'dsh plugin --profile <name> add ./.dsh/commands/star' "${TMP_DIR}/update.log" || fail "updated DSH command omitted reinstall notice"
+! grep -Fq '/plugins install ./.kimi-code/plugins/star' "${TMP_DIR}/update.log" || fail "unchanged Kimi plugin emitted reinstall notice"
+! grep -Fq 'bash .dsh/hooks/install.sh' "${TMP_DIR}/update.log" || fail "unchanged DSH hooks emitted reinstall notice"
+
+# RETIRED_STAR_PATHS: reported in --dry-run and normal update without deleting,
+# flagged as exit 2 in --dry-run --prune-retired, and removed by --prune-retired.
+mkdir -p "${KD_PROJECT}/.gemini/antigravity-cli/hooks"
+printf '# retired\n' > "${KD_PROJECT}/.claude/hooks/star_plan_gate.sh"
+printf '# retired\n' > "${KD_PROJECT}/.gemini/antigravity-cli/hooks/old.sh"
+printf '# retired\n' > "${KD_PROJECT}/docs/mds/star-workflow/memory_spec.md"
+printf '# retired\n' > "${KD_PROJECT}/AGENTS.zh-CN.md"
+git -C "${KD_PROJECT}" add -A
+git -C "${KD_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm retired-fixtures
+(cd "${KD_PROJECT}" && bash execs/update.sh --dry-run) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "--dry-run failed with retired paths only"; }
+for retired in '.claude/hooks/star_plan_gate.sh' '.gemini/antigravity-cli' 'docs/mds/star-workflow/memory_spec.md' 'AGENTS.zh-CN.md'; do
+	grep -Fq "  retired  ${retired}" "${TMP_DIR}/update.log" ||
+		{ cat "${TMP_DIR}/update.log"; fail "--dry-run omitted retired path ${retired}"; }
+	[[ -e "${KD_PROJECT}/${retired}" ]] || fail "--dry-run deleted retired path ${retired}"
+done
+(cd "${KD_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "normal update with retired paths"; }
+grep -Fq 'retired STAR artifacts are present and were left untouched' "${TMP_DIR}/update.log" ||
+	{ cat "${TMP_DIR}/update.log"; fail "normal update omitted retired-paths notice"; }
+[[ -e "${KD_PROJECT}/AGENTS.zh-CN.md" && -d "${KD_PROJECT}/.gemini/antigravity-cli" ]] ||
+	fail "normal update deleted retired paths without --prune-retired"
+prune_diff_rc=0
+(cd "${KD_PROJECT}" && bash execs/update.sh --dry-run --prune-retired) > "${TMP_DIR}/update.log" 2>&1 || prune_diff_rc=$?
+[[ "${prune_diff_rc}" -eq 2 ]] || { cat "${TMP_DIR}/update.log"; fail "--dry-run --prune-retired expected exit 2, got ${prune_diff_rc}"; }
+[[ -e "${KD_PROJECT}/AGENTS.zh-CN.md" ]] || fail "--dry-run --prune-retired deleted files during dry run"
+(cd "${KD_PROJECT}" && bash execs/update.sh --prune-retired) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "update --prune-retired"; }
+for retired in '.claude/hooks/star_plan_gate.sh' '.gemini/antigravity-cli' 'docs/mds/star-workflow/memory_spec.md' 'AGENTS.zh-CN.md'; do
+	[[ ! -e "${KD_PROJECT}/${retired}" ]] || fail "--prune-retired did not remove ${retired}"
+done
+git -C "${KD_PROJECT}" add -A
+git -C "${KD_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm pruned
+
+# Guarded single-pass self-update re-exec (STAR_UPDATE_REEXEC=1): when local
+# execs/update.sh differs from upstream (committed cleanly), update.sh replaces
+# itself and re-execs once cleanly, also updating other stale files in the run.
+printf '\n# local older updater comment\n' >> "${KD_PROJECT}/execs/update.sh"
+printf '\n# stale conventions for re-exec test\n' >> "${KD_PROJECT}/docs/mds/star-workflow/research-workflow-conventions.md"
+git -C "${KD_PROJECT}" add execs/update.sh docs/mds/star-workflow/research-workflow-conventions.md
+git -C "${KD_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
+	-c user.email=test@example.invalid commit -qm old-updater
+(cd "${KD_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
+	{ cat "${TMP_DIR}/update.log"; fail "self-update re-exec failed"; }
+[[ "$(grep -Fc 'execs/update.sh updated from upstream; re-running once with the new updater.' "${TMP_DIR}/update.log")" -eq 1 ]] ||
+	{ cat "${TMP_DIR}/update.log"; fail "self-update did not re-exec exactly once"; }
+cmp -s "${UPSTREAM}/execs/update.sh" "${KD_PROJECT}/execs/update.sh" ||
+	fail "self-update did not install upstream execs/update.sh"
+cmp -s "${UPSTREAM}/docs/mds/star-workflow/research-workflow-conventions.md" \
+	"${KD_PROJECT}/docs/mds/star-workflow/research-workflow-conventions.md" ||
+	fail "self-update re-exec did not complete syncing managed files"
+note "Kimi/DSH notices, RETIRED_STAR_PATHS + --prune-retired + --dry-run, and single-pass self-update re-exec work"

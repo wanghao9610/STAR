@@ -8,7 +8,9 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 ENV_DIR="${STAR_ENV_DIR:-${ROOT_DIR}}"
 ALL_HARNESSES=(agy claude codex cursor devin dsh kimi pi qwen)
 KIMI_POOL=false
+RESET=false
 HARNESSES_ARG=""
+STAMP_CHANGES=0
 
 log() { printf '[STAR configure] %s\n' "$*"; }
 fail() { printf '[STAR configure] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -16,20 +18,28 @@ fail() { printf '[STAR configure] ERROR: %s\n' "$*" >&2; exit 1; }
 usage() {
     cat <<'EOF'
 Usage: bash execs/configure.sh [--harnesses LIST]
+       bash execs/configure.sh --reset [--harnesses LIST]
        bash execs/configure.sh --kimi-pool
 
 Read STAR_PLAN_MODEL, STAR_EXEC_MODEL and STAR_READ_MODEL from .env and
 synchronize the model and depth fields supported by each selected harness.
-Empty entries leave existing fields unchanged. Reload sessions whose static
-agent definitions changed. No upstream files are fetched.
+Empty entries leave existing fields unchanged (warning when a non-default
+stamp remains on disk). Reload sessions whose static agent definitions
+changed. No upstream files are fetched.
 
 --harnesses selects comma-separated harness tags, all or none. Without it,
 use STAR_HARNESSES (environment, then .env), defaulting to all.
 
+--reset restores shipped default model and depth fields for the selected
+harnesses (inherit on Cursor/Qwen agents, no model on Devin agents, no
+effort on Claude PLAN/EXEC manifests and agents, sonnet/medium on Claude
+READ manifests).
+
 --kimi-pool registers the configured Kimi aliases in its user config instead
-of stamping project files. It preserves existing entries and backs up before
-writing. Supports canonical TOML tables with single-line fields;
-unsupported layouts leave the config unchanged.
+of stamping project files. It preserves existing entries (including non-model
+[[...]] array tables such as [[hooks]]) and backs up before writing. Supports
+canonical TOML tables with single-line fields; unsupported layouts leave the
+config unchanged.
 
 Harness details: docs/mds/star-workflow/research-workflow-conventions.md §13.
 EOF
@@ -38,6 +48,7 @@ EOF
 while (( $# > 0 )); do
     case "$1" in
         --kimi-pool) KIMI_POOL=true ;;
+        --reset) RESET=true ;;
         --harnesses)
             shift
             (( $# > 0 )) || fail "--harnesses requires a list."
@@ -53,6 +64,8 @@ while (( $# > 0 )); do
     esac
     shift
 done
+
+[[ "${RESET}" == false || "${KIMI_POOL}" == false ]] || fail "--reset cannot be combined with --kimi-pool."
 
 parse_env_literal() { # $1 = key, $2 = raw value; print a literal without evaluating shell code
     local key="$1" raw="$2" value="" state=unquoted char next i
@@ -150,9 +163,11 @@ env_value() { # $1 = key; its last assignment in the target .env, empty when it 
 if [[ -z "${HARNESSES_ARG}" && -z "${STAR_HARNESSES:-}" ]]; then
     env_value STAR_HARNESSES >/dev/null
 fi
-for env_key in STAR_PLAN_MODEL STAR_EXEC_MODEL STAR_READ_MODEL; do
-    env_value "${env_key}" >/dev/null
-done
+if [[ "${RESET}" == false ]]; then
+    for env_key in STAR_PLAN_MODEL STAR_EXEC_MODEL STAR_READ_MODEL; do
+        env_value "${env_key}" >/dev/null
+    done
+fi
 
 is_selected() { # $1 = harness name
     local name
@@ -334,8 +349,55 @@ stamp_frontmatter_field() { # $1 = path, $2 = field, $3 = value, $4 = quoted|pla
         rm -f -- "${tmp}"
     else
         mv -f -- "${tmp}" "${ROOT_DIR}/${path}"
+        STAMP_CHANGES=$(( STAMP_CHANGES + 1 ))
         log "Stamped ${field}: ${value} into ${path}"
     fi
+}
+
+remove_frontmatter_field() { # $1 = path, $2 = field
+    local path="$1" field="$2" tmp
+    [[ -f "${ROOT_DIR}/${path}" ]] || return 0
+    tmp="${ROOT_DIR}/${path}.star-stamp"
+    awk -v key="${field}" '
+        NR == 1 { print; stage = ($0 == "---") ? 1 : 3; next }
+        stage == 1 && $0 == "---" { stage = 3; print; next }
+        stage == 1 && $0 ~ "^" key ":[[:space:]]" { next }
+        { print }
+        END { if (stage == 1) exit 3 }
+    ' "${ROOT_DIR}/${path}" > "${tmp}" || {
+        rm -f -- "${tmp}"
+        fail "Could not reset ${field} in ${path}: its frontmatter must open and close with a --- line."
+    }
+    if cmp -s "${tmp}" "${ROOT_DIR}/${path}"; then
+        rm -f -- "${tmp}"
+    else
+        mv -f -- "${tmp}" "${ROOT_DIR}/${path}"
+        STAMP_CHANGES=$(( STAMP_CHANGES + 1 ))
+        log "Removed ${field} from ${path}"
+    fi
+}
+
+frontmatter_field_value() { # $1 = path, $2 = field; print unquoted value from first frontmatter block
+    local path="$1" field="$2"
+    [[ -f "${ROOT_DIR}/${path}" ]] || return 0
+    awk -v key="${field}" '
+        NR == 1 { if ($0 != "---") exit; stage = 1; next }
+        stage == 1 && $0 == "---" { exit }
+        stage == 1 && $0 ~ "^" key ":[[:space:]]" {
+            val = $0
+            sub("^" key ":[[:space:]]+", "", val)
+            sub(/[[:space:]\r]+$/, "", val)
+            if (substr(val, 1, 1) == "\"" && substr(val, length(val), 1) == "\"" && length(val) >= 2) {
+                val = substr(val, 2, length(val) - 2)
+                gsub(/\\"/, "\"", val)
+                gsub(/\\\\/, "\\", val)
+            } else if (substr(val, 1, 1) == "\047" && substr(val, length(val), 1) == "\047" && length(val) >= 2) {
+                val = substr(val, 2, length(val) - 2)
+            }
+            print val
+            exit
+        }
+    ' "${ROOT_DIR}/${path}"
 }
 
 stamp_read_model() {
@@ -422,16 +484,161 @@ stamp_models() {
     stamp_named_models qwen
 }
 
-model_stamp_summary() {
-    local harness tier key value depth any=false
-    for harness in agy claude codex cursor devin pi qwen kimi; do
+reset_models() {
+    local tier skill path
+    STAMP_CHANGES=0
+    if is_selected claude; then
+        for path in "${READ_TIER_MANIFESTS[@]}"; do
+            stamp_frontmatter_field "${path}" model sonnet plain
+            stamp_frontmatter_field "${path}" effort medium plain
+        done
+        for tier in plan exec; do
+            while IFS= read -r skill; do
+                remove_frontmatter_field ".claude/skills/${skill}/SKILL.md" effort
+            done < <(claude_tier_skills "${tier}")
+        done
+        for tier in plan exec read; do
+            remove_frontmatter_field ".claude/agents/star-${tier}.md" effort
+        done
+    fi
+    if is_selected cursor; then
+        for tier in plan exec read; do
+            stamp_frontmatter_field ".cursor/agents/star-${tier}.md" model inherit plain
+        done
+    fi
+    if is_selected qwen; then
+        for tier in plan exec read; do
+            stamp_frontmatter_field ".qwen/agents/star-${tier}.md" model inherit plain
+        done
+    fi
+    if is_selected devin; then
+        for path in \
+            ".devin/agents/star-plan.md" \
+            ".devin/agents/star-exec.md" \
+            ".devin/agents/star-read.md" \
+            ".devin/agents/star-plan-blind.md" \
+            ".devin/agents/star-read-local.md"; do
+            remove_frontmatter_field "${path}" model
+        done
+    fi
+    if (( STAMP_CHANGES > 0 )); then
+        log "Restored shipped default model/depth fields in ${STAMP_CHANGES} file(s). Reload active sessions to apply."
+    else
+        log "All selected harness files already match shipped defaults."
+    fi
+}
+
+warn_unrecognized_tags() {
+    local key raw item tag
+    for key in STAR_PLAN_MODEL STAR_EXEC_MODEL STAR_READ_MODEL; do
+        raw="$(env_value "${key}")"
+        [[ -n "${raw}" ]] || continue
+        while IFS=$'\034' read -r tag item; do
+            [[ -n "${tag}" ]] || continue
+            log "WARNING: ${key} in .env contains unrecognized harness prefix '${tag}:' in '${item}'; it is ignored. Valid prefixes: ${ALL_HARNESSES[*]}. Prefix provider-colon model ids with a harness tag (e.g. qwen:${item})."
+        done < <(RAW_VALUE="${raw}" awk -v known="${ALL_HARNESSES[*]}" '
+            BEGIN {
+                raw = ENVIRON["RAW_VALUE"]
+                n = split(known, k, " ")
+                for (i = 1; i <= n; i++) is_tag[k[i]] = 1
+                n = split(raw, entry, ",")
+                for (i = 1; i <= n; i++) {
+                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", entry[i])
+                    if (entry[i] == "") continue
+                    p = index(entry[i], ":")
+                    if (p > 1) {
+                        tag = substr(entry[i], 1, p - 1)
+                        if (!is_tag[tag]) printf "%s\034%s\n", tag, entry[i]
+                    }
+                }
+            }')
+    done
+}
+
+warn_stale_stamps() {
+    local harness tier key raw cur path skill stale
+    local -a devin_paths
+    if is_selected claude; then
+        if [[ -z "$(tier_model_for claude "$(env_value STAR_READ_MODEL)")" ]]; then
+            for path in "${READ_TIER_MANIFESTS[@]}"; do
+                cur="$(frontmatter_field_value "${path}" model)"
+                if [[ -n "${cur}" && "${cur}" != "sonnet" ]]; then
+                    log "WARNING: STAR_READ_MODEL is empty for claude, but ${path} still has non-default stamp 'model: ${cur}'. Run 'bash execs/configure.sh --reset --harnesses claude' to restore shipped defaults."
+                fi
+            done
+        fi
+        for tier in plan exec read; do
+            key="$(tier_model_key "${tier}")"
+            [[ -z "$(tier_depth_for claude "$(env_value "${key}")")" ]] || continue
+            stale=""
+            cur="$(frontmatter_field_value ".claude/agents/star-${tier}.md" effort)"
+            if [[ -n "${cur}" ]]; then
+                stale=".claude/agents/star-${tier}.md (effort: ${cur})"
+            fi
+            while IFS= read -r skill; do
+                path=".claude/skills/${skill}/SKILL.md"
+                cur="$(frontmatter_field_value "${path}" effort)"
+                if [[ "${tier}" == read ]]; then
+                    if [[ -n "${cur}" && "${cur}" != "medium" ]]; then
+                        stale="${stale:+${stale}, }${path} (effort: ${cur})"
+                    fi
+                elif [[ -n "${cur}" ]]; then
+                    stale="${stale:+${stale}, }${path} (effort: ${cur})"
+                fi
+            done < <(claude_tier_skills "${tier}")
+            if [[ -n "${stale}" ]]; then
+                log "WARNING: ${key} sets no depth for claude, but non-default effort stamps remain on disk: ${stale}. Run 'bash execs/configure.sh --reset --harnesses claude' to restore shipped defaults."
+            fi
+        done
+    fi
+    for harness in cursor qwen; do
         is_selected "${harness}" || continue
+        for tier in plan exec read; do
+            key="$(tier_model_key "${tier}")"
+            raw="$(env_value "${key}")"
+            [[ -z "$(tier_model_for "${harness}" "${raw}")" ]] || continue
+            path=".${harness}/agents/star-${tier}.md"
+            cur="$(frontmatter_field_value "${path}" model)"
+            if [[ -n "${cur}" && "${cur}" != "inherit" ]]; then
+                log "WARNING: ${key} is empty for ${harness}, but ${path} still has non-default stamp 'model: ${cur}'. Run 'bash execs/configure.sh --reset --harnesses ${harness}' to restore shipped defaults."
+            fi
+        done
+    done
+    if is_selected devin; then
+        for tier in plan exec read; do
+            key="$(tier_model_key "${tier}")"
+            raw="$(env_value "${key}")"
+            [[ -z "$(tier_model_for devin "${raw}")" ]] || continue
+            devin_paths=(".devin/agents/star-${tier}.md")
+            case "${tier}" in
+                plan) devin_paths+=(".devin/agents/star-plan-blind.md") ;;
+                read) devin_paths+=(".devin/agents/star-read-local.md") ;;
+            esac
+            for path in "${devin_paths[@]}"; do
+                cur="$(frontmatter_field_value "${path}" model)"
+                if [[ -n "${cur}" ]]; then
+                    log "WARNING: ${key} is empty for devin, but ${path} still has non-default stamp 'model: ${cur}'. Run 'bash execs/configure.sh --reset --harnesses devin' to restore shipped defaults."
+                fi
+            done
+        done
+    fi
+}
+
+model_stamp_summary() {
+    local harness tier key raw value depth targets any=false
+    local summary_harnesses=(agy claude codex cursor devin dsh kimi pi qwen)
+    if [[ "${KIMI_POOL}" == true ]]; then
+        summary_harnesses=(kimi)
+    fi
+    for harness in "${summary_harnesses[@]}"; do
+        [[ "${KIMI_POOL}" == true ]] || is_selected "${harness}" || continue
         if [[ "${harness}" == agy ]]; then
             for tier in plan exec read; do
                 key="$(tier_model_key "${tier}")"
-                value="$(tier_model_for agy "$(env_value "${key}")")"
+                raw="$(env_value "${key}")"
+                value="$(tier_model_for agy "${raw}")"
                 [[ -n "${value}" ]] || continue
-                depth="$(tier_depth_for agy "$(env_value "${key}")")"
+                depth="$(tier_depth_for agy "${raw}")"
                 case "${value}" in
                     inherit|flash_lite|flash|pro)
                         if [[ -n "${depth}" ]]; then
@@ -449,6 +656,14 @@ model_stamp_summary() {
             continue
         fi
         if [[ "${harness}" == claude ]]; then
+            for tier in plan exec; do
+                key="$(tier_model_key "${tier}")"
+                value="$(tier_model_for claude "$(env_value "${key}")")"
+                if [[ -n "${value}" ]]; then
+                    log "${key} in .env gives Claude Code at dispatch: model ${value}; no model stamp is required."
+                    any=true
+                fi
+            done
             value="$(tier_model_for claude "$(env_value STAR_READ_MODEL)")"
             if [[ -n "${value}" ]]; then
                 log "STAR_READ_MODEL in .env gives Claude Code: ${value}."
@@ -467,9 +682,10 @@ model_stamp_summary() {
         if [[ "${harness}" == codex ]]; then
             for tier in plan exec read; do
                 key="$(tier_model_key "${tier}")"
-                value="$(tier_model_for codex "$(env_value "${key}")")"
+                raw="$(env_value "${key}")"
+                value="$(tier_model_for codex "${raw}")"
                 [[ -n "${value}" ]] || continue
-                depth="$(tier_depth_for codex "$(env_value "${key}")")"
+                depth="$(tier_depth_for codex "${raw}")"
                 log "${key} in .env gives Codex at dispatch: model ${value}, requested reasoning effort ${depth:-default}; no file stamp is required."
                 any=true
             done
@@ -478,14 +694,36 @@ model_stamp_summary() {
         if [[ "${harness}" == devin ]]; then
             for tier in plan exec read; do
                 key="$(tier_model_key "${tier}")"
-                value="$(tier_model_for devin "$(env_value "${key}")")"
+                raw="$(env_value "${key}")"
+                value="$(tier_model_for devin "${raw}")"
                 [[ -n "${value}" ]] || continue
-                depth="$(tier_depth_for devin "$(env_value "${key}")")"
+                depth="$(tier_depth_for devin "${raw}")"
+                case "${tier}" in
+                    plan) targets=".devin/agents/star-plan.md and .devin/agents/star-plan-blind.md" ;;
+                    exec) targets=".devin/agents/star-exec.md" ;;
+                    read) targets=".devin/agents/star-read.md and .devin/agents/star-read-local.md" ;;
+                esac
                 if [[ -n "${depth}" ]]; then
                     value="$(cursor_model_stamp "${value}" "${depth}")"
-                    log "${key} in .env gives Devin: ${value} stamped into .devin/agents/star-${tier}.md; Devin names a depth by model id, so check that \`devin models list\` lists ${value}."
+                    log "${key} in .env gives Devin: ${value} stamped into ${targets}; Devin names a depth by model id, so check that \`devin models list\` lists ${value}."
                 else
-                    log "${key} in .env gives Devin: ${value} stamped into .devin/agents/star-${tier}.md."
+                    log "${key} in .env gives Devin: ${value} stamped into ${targets}."
+                fi
+                any=true
+            done
+            continue
+        fi
+        if [[ "${harness}" == dsh ]]; then
+            for tier in plan exec read; do
+                key="$(tier_model_key "${tier}")"
+                raw="$(env_value "${key}")"
+                value="$(tier_model_for dsh "${raw}")"
+                [[ -n "${value}" ]] || continue
+                depth="$(tier_depth_for dsh "${raw}")"
+                if [[ -n "${depth}" ]]; then
+                    log "${key} in .env resolves to ${value} (@${depth}) for DSH, but DSH's subagent tool exposes no per-dispatch model or depth selector; no file stamp is required."
+                else
+                    log "${key} in .env resolves to ${value} for DSH, but DSH's subagent tool exposes no per-dispatch model selector; no file stamp is required."
                 fi
                 any=true
             done
@@ -494,13 +732,30 @@ model_stamp_summary() {
         if [[ "${harness}" == pi ]]; then
             for tier in plan exec read; do
                 key="$(tier_model_key "${tier}")"
-                value="$(tier_model_for pi "$(env_value "${key}")")"
+                raw="$(env_value "${key}")"
+                value="$(tier_model_for pi "${raw}")"
                 [[ -n "${value}" ]] || continue
-                depth="$(tier_depth_for pi "$(env_value "${key}")")"
+                depth="$(tier_depth_for pi "${raw}")"
                 if [[ -n "${depth}" ]]; then
                     log "${key} in .env gives Pi at dispatch: model ${value}; @${depth} is ignored because star_subagent exposes no per-dispatch depth; no file stamp is required."
                 else
                     log "${key} in .env gives Pi at dispatch: model ${value}; no file stamp is required."
+                fi
+                any=true
+            done
+            continue
+        fi
+        if [[ "${harness}" == qwen ]]; then
+            for tier in plan exec read; do
+                key="$(tier_model_key "${tier}")"
+                raw="$(env_value "${key}")"
+                value="$(tier_model_for qwen "${raw}")"
+                [[ -n "${value}" ]] || continue
+                depth="$(tier_depth_for qwen "${raw}")"
+                if [[ -n "${depth}" ]]; then
+                    log "${key} in .env gives Qwen Code: ${value} stamped into .qwen/agents/star-${tier}.md; @${depth} is ignored because Qwen Code exposes no per-agent depth."
+                else
+                    log "${key} in .env gives Qwen Code: ${value} stamped into .qwen/agents/star-${tier}.md."
                 fi
                 any=true
             done
@@ -511,9 +766,10 @@ model_stamp_summary() {
             # pool alias binding it, which only the user's own config can register.
             for tier in plan exec read; do
                 key="$(tier_model_key "${tier}")"
-                value="$(tier_model_for kimi "$(env_value "${key}")")"
+                raw="$(env_value "${key}")"
+                value="$(tier_model_for kimi "${raw}")"
                 [[ -n "${value}" ]] || continue
-                depth="$(tier_depth_for kimi "$(env_value "${key}")")"
+                depth="$(tier_depth_for kimi "${raw}")"
                 if [[ -n "${depth}" ]]; then
                     if [[ "${KIMI_POOL}" == true ]]; then
                         log "${key} in .env gives Kimi Code at dispatch: model alias ${value}-${depth} — a [models] variant binding ${value} at depth ${depth} in your ~/.kimi-code/config.toml; no file stamp is required."
@@ -529,17 +785,20 @@ model_stamp_summary() {
         fi
         for tier in plan exec read; do
             key="$(tier_model_key "${tier}")"
-            value="$(tier_model_for "${harness}" "$(env_value "${key}")")"
+            raw="$(env_value "${key}")"
+            value="$(tier_model_for "${harness}" "${raw}")"
             if [[ -n "${value}" ]]; then
                 if [[ "${harness}" == cursor ]]; then
-                    value="$(cursor_model_stamp "${value}" "$(tier_depth_for cursor "$(env_value "${key}")")")"
+                    value="$(cursor_model_stamp "${value}" "$(tier_depth_for cursor "${raw}")")"
                 fi
                 log "${key} in .env gives ${harness}: ${value}."
                 any=true
             fi
         done
     done
-    [[ "${any}" == true ]] || log "No selected Antigravity, Claude Code, Codex, Cursor, Devin, Pi, Qwen, or Kimi tier key names a model or a depth in .env; nothing was stamped."
+    if [[ "${KIMI_POOL}" == false && "${any}" == false ]]; then
+        log "No selected Antigravity, Claude Code, Codex, Cursor, Devin, DSH, Kimi, Pi, or Qwen tier key names a model or a depth in .env; nothing was stamped."
+    fi
 }
 
 # Kimi Code keeps its subagent model pool in the user's own config, which no skill
@@ -565,9 +824,13 @@ write_kimi_pool() (
     cp -p "${config}" "${temporary}"
     # A deliberately bounded TOML reader: canonical tables and single-line
     # scalar/array fields. Original lines are retained byte-for-byte apart from
-    # a final newline. Inline tables, dotted assignments, multiline values and
-    # array tables are rejected before writing, rather than interpreted loosely.
-    if ! STAR_KIMI_ENTRIES="${entries}" awk '
+    # a final newline. Non-models/non-secondary_model [[...]] array-of-tables
+    # sections (such as [[hooks]] from .kimi-code/hooks/install.sh) are
+    # preserved verbatim as opaque blocks; inline tables, dotted assignments,
+    # multiline values, and [[models...]]/[[secondary_model...]] array tables
+    # are rejected before writing, rather than interpreted loosely.
+    local rc=0
+    STAR_KIMI_ENTRIES="${entries}" awk '
         function trim(s) {gsub(/^[ \t]+|[ \t\r]+$/, "", s); return s}
         function die(message) {print "--kimi-pool: " message "; config unchanged." > "/dev/stderr"; bad=1; exit 2}
         function quote(s,    i,c,r) {
@@ -727,9 +990,22 @@ write_kimi_pool() (
             if(!found) additions=additions "\n[" pathtext(ap SUBSEP "overrides") "]\ndefault_effort = " quote(depth) "\n"
         }
         {
-            lines[NR]=$0; text=uncomment($0)
+            lines[NR]=$0
+            if(opaque) {
+                trimmed=trim($0)
+                if(substr(trimmed,1,1)!="[") { sectionpath[NR]=""; next }
+            }
+            text=uncomment($0)
             if(substr(text,1,1)=="[") {
-                if(substr(text,1,2)=="[[" || substr(text,length(text),1)!="]") die("array tables or malformed headers are unsupported")
+                if(substr(text,1,2)=="[[") {
+                    if(length(text)<=4 || substr(text,length(text)-1,2)!="]]") die("malformed array table header")
+                    n=pathparts(substr(text,3,length(text)-4),parts)
+                    if(!n) die("empty array table path")
+                    if(parts[1]=="models" || parts[1]=="secondary_model") die("array tables under models or secondary_model are unsupported")
+                    opaque=1; current=""; sectionpath[NR]=""; next
+                }
+                if(substr(text,length(text),1)!="]") die("malformed table header")
+                opaque=0
                 n=pathparts(substr(text,2,length(text)-2),parts)
                 if(!n) die("empty table path")
                 current=""
@@ -776,6 +1052,7 @@ write_kimi_pool() (
                 split(entry[e],item,sprintf("%c",28)); tier=item[1]; model=item[2]; depth=item[3]; alias=model (depth!=""?"-" depth:"")
                 if(!(alias in models)) {
                     if(depth=="" || !(model in models) || !("models" SUBSEP model in sections) || !supports(values["models" SUBSEP model SUBSEP "support_efforts"],depth)) {
+                        skipped++
                         print "--kimi-pool: skipping unavailable model/depth " alias "." > "/dev/stderr"; continue
                     }
                     clone(model,alias,depth); models[alias]=1
@@ -786,7 +1063,7 @@ write_kimi_pool() (
                 }
                 if(tier=="exec") default_alias=alias
             }
-            if(!alias_count) exit
+            if(!alias_count) exit (skipped>0?4:3)
             if(!(secondary SUBSEP "default_model" in kind)) insert(secondary,"default_model",quote(default_alias!=""?default_alias:ordered[1]))
             pool_block=""
             for(i=1;i<=alias_count;i++) {
@@ -798,15 +1075,27 @@ write_kimi_pool() (
                 if(pool in sections) inserts[sections[pool]]=inserts[sections[pool]] pool_block
                 else additions=additions "\n[" pathtext(pool) "]\n" pool_block
             }
-            if(!changed) exit
+            if(!changed) exit (skipped>0?5:3)
             for(i=1;i<=NR;i++) {print lines[i]; if(i in inserts) printf "%s",inserts[i]}
             printf "%s",additions
         }
-    ' "${config}" > "${temporary}"; then
-        fail "--kimi-pool: unsupported TOML layout; original config was preserved."
-    fi
+    ' "${config}" > "${temporary}" || rc=$?
+    case "${rc}" in
+        0) ;;
+        3)
+            log "--kimi-pool: all configured Kimi entries are already registered; config unchanged."
+            return 0 ;;
+        4)
+            log "--kimi-pool: all configured Kimi entries were skipped as unavailable; config unchanged."
+            return 0 ;;
+        5)
+            log "--kimi-pool: available Kimi entries are already registered; remaining entries were skipped as unavailable; config unchanged."
+            return 0 ;;
+        *)
+            fail "--kimi-pool: unsupported TOML layout; original config was preserved." ;;
+    esac
     if [[ ! -s "${temporary}" ]] || cmp -s "${config}" "${temporary}"; then
-        log "--kimi-pool: everything already registered or unavailable; config unchanged."
+        log "--kimi-pool: all configured Kimi entries are already registered; config unchanged."
         return 0
     fi
     backup="$(mktemp "${config}.star-bak-$(date '+%Y%m%d-%H%M%S')-XXXXXX")"
@@ -833,9 +1122,15 @@ case "${HARNESSES_SPEC}" in
         (( ${#SELECTED_HARNESSES[@]} > 0 )) || fail "No harness selected; use 'none' explicitly." ;;
 esac
 
-if [[ "${KIMI_POOL}" == true ]]; then
+if [[ "${RESET}" == true ]]; then
+    reset_models
+elif [[ "${KIMI_POOL}" == true ]]; then
+    warn_unrecognized_tags
     write_kimi_pool
+    model_stamp_summary
 else
+    warn_unrecognized_tags
     stamp_models
+    warn_stale_stamps
+    model_stamp_summary
 fi
-model_stamp_summary

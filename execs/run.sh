@@ -5,15 +5,18 @@ set -euo pipefail
 #                          PART 1  Environment                        #
 #######################################################################
 # Logging
-LOG_TIME="$(date "+%Y-%m-%d-%H-%M-%S")"
-LOG_FORMAT="[${LOG_TIME}] [INFO] [$(basename "$0")]"
+SCRIPT_BASENAME="$(basename "$0")"
+
+log_prefix() {
+    printf '[%s] [INFO] [%s]' "$(date "+%Y-%m-%d-%H-%M-%S")" "${SCRIPT_BASENAME}"
+}
 
 log() {
-    printf '%s %s\n' "${LOG_FORMAT}" "$*"
+    printf '%s %s\n' "$(log_prefix)" "$*"
 }
 
 fail() {
-    printf '%s [ERROR] %s\n' "${LOG_FORMAT}" "$*" >&2
+    printf '%s [ERROR] %s\n' "$(log_prefix)" "$*" >&2
     exit 1
 }
 
@@ -29,17 +32,21 @@ SCPT_DIR="${EXEC_DIR}/scpts"
 usage() {
     cat <<EOF
 Usage: bash execs/run.sh <experiment> [arguments...]
+       bash execs/run.sh --check
 
 Launch a named experiment from execs/scpts/.
 Without arguments, show help and the available experiment scripts.
 
 Options:
-  -h, --help    Show this help message.
-  -l, --list    List available experiment scripts.
+  -h, --help      Show this help message.
+  -l, --list      List available experiment scripts.
+  --check, --env  Print resolved runtime variables without launching.
 
 Examples:
   bash execs/run.sh
+  bash execs/run.sh --check
   bash execs/run.sh baseline --config config.yaml
+  bash execs/run.sh execs/scpts/baseline.sh --config config.yaml
 EOF
 }
 
@@ -58,6 +65,7 @@ list_experiments() {
     fi
 }
 
+CHECK_ONLY=false
 case "${1:-}" in
     '')
         usage
@@ -72,6 +80,10 @@ case "${1:-}" in
     -l|--list)
         list_experiments
         exit 0
+        ;;
+    --check|--env)
+        (( $# == 1 )) || fail "$1 takes no additional arguments."
+        CHECK_ONLY=true
         ;;
     -*)
         fail "Unknown option: $1. Run 'bash execs/run.sh --help' for usage."
@@ -89,21 +101,31 @@ source "${ENV_FILE}"
 set +a
 
 : "${CODE_NAME:?CODE_NAME must be set in ${ENV_FILE}}"
+[[ "${CODE_NAME}" != "YOUR_CODE_NAME" ]] || \
+    fail "CODE_NAME is still set to the placeholder YOUR_CODE_NAME in ${ENV_FILE}. Set it to your project's code directory name."
 
 # PYTHON_HOME selects the runtime. An explicit value wins; when it is empty,
-# CONDA_HOME and ENV_NAME together derive it.
+# CONDA_HOME and ENV_NAME together derive it (with ENV_NAME=base resolving to
+# CONDA_HOME itself).
 if [[ -z "${PYTHON_HOME:-}" ]]; then
     [[ -n "${CONDA_HOME:-}" && -n "${ENV_NAME:-}" ]] ||
         fail "Set PYTHON_HOME, or set both CONDA_HOME and ENV_NAME, in ${ENV_FILE}."
-    PYTHON_HOME="${CONDA_HOME}/envs/${ENV_NAME}"
+    if [[ "${ENV_NAME}" == "base" ]]; then
+        PYTHON_HOME="${CONDA_HOME}"
+    else
+        PYTHON_HOME="${CONDA_HOME}/envs/${ENV_NAME}"
+    fi
 fi
 
 if [[ -x "${PYTHON_HOME}" && ! -d "${PYTHON_HOME}" ]]; then
     PYTHON_BIN="${PYTHON_HOME}"
-else
+elif [[ -x "${PYTHON_HOME}/bin/python" ]]; then
     PYTHON_BIN="${PYTHON_HOME}/bin/python"
+elif [[ -x "${PYTHON_HOME}/bin/python3" ]]; then
+    PYTHON_BIN="${PYTHON_HOME}/bin/python3"
+else
+    fail "Python executable not found under PYTHON_HOME (${PYTHON_HOME}). Checked bin/python and bin/python3."
 fi
-[[ -x "${PYTHON_BIN}" ]] || fail "Python executable not found under PYTHON_HOME (${PYTHON_HOME})."
 
 PYTHON_ENV="$(cd -- "$(dirname -- "${PYTHON_BIN}")/.." && pwd -P)"
 
@@ -127,8 +149,11 @@ if [[ -n "${CONDA_HOME:-}" && -d "${PYTHON_ENV}/conda-meta" ]]; then
     fi
     rm -f -- "${CONDA_HOOK_ERR}"
     trap - EXIT
+    # Conda's shell hook and activate.d scripts commonly reference unset variables.
+    set +u
     eval "${CONDA_HOOK}"
     conda activate "${PYTHON_ENV}"
+    set -u
 else
     PATH="$(dirname -- "${PYTHON_BIN}"):${PATH}"
     export PATH
@@ -154,13 +179,31 @@ export ROOT_DIR CODE_DIR DATA_DIR INIT_DIR WORK_DIR SCPT_DIR
 
 cd "${ROOT_DIR}"
 
+if [[ "${CHECK_ONLY}" == true ]]; then
+    printf 'ROOT_DIR=%s\n' "${ROOT_DIR}"
+    printf 'CODE_DIR=%s\n' "${CODE_DIR}"
+    printf 'DATA_DIR=%s\n' "${DATA_DIR}"
+    printf 'INIT_DIR=%s\n' "${INIT_DIR}"
+    printf 'WORK_DIR=%s\n' "${WORK_DIR}"
+    printf 'SCPT_DIR=%s\n' "${SCPT_DIR}"
+    printf 'PYTHON_HOME=%s\n' "${PYTHON_HOME}"
+    printf 'PYTHON_ENV=%s\n' "${PYTHON_ENV}"
+    printf 'PYTHON_BIN=%s\n' "${PYTHON_BIN}"
+    printf 'CONDA_HOME=%s\n' "${CONDA_HOME:-}"
+    printf 'ENV_NAME=%s\n' "${ENV_NAME:-}"
+    exit 0
+fi
+
 #######################################################################
 #                          PART 3  Launcher                           #
 #######################################################################
 EXPERIMENT_NAME="$1"
 shift
 
-[[ "${EXPERIMENT_NAME}" != */* ]] || fail "Experiment must be a script name under execs/scpts/."
+EXPERIMENT_NAME="${EXPERIMENT_NAME#./}"
+EXPERIMENT_NAME="${EXPERIMENT_NAME#execs/scpts/}"
+[[ -n "${EXPERIMENT_NAME}" && "${EXPERIMENT_NAME}" != "." && "${EXPERIMENT_NAME}" != ".." && "${EXPERIMENT_NAME}" != */* ]] || \
+    fail "Experiment must be a script name under execs/scpts/."
 [[ "${EXPERIMENT_NAME}" == *.sh ]] || EXPERIMENT_NAME="${EXPERIMENT_NAME}.sh"
 
 EXPERIMENT_SCRIPT="${SCPT_DIR}/${EXPERIMENT_NAME}"
