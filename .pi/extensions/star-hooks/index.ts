@@ -11,8 +11,9 @@
 //
 // What it wires:
 //   - model-id provenance and the project-memory index, injected as one message
-//     before the first agent run, and again whenever the model changes
-//   - the commit guard, on the bash tool, declining what conventions §1 forbids
+//     before the first agent run, and model provenance refreshed on model change
+//   - the commit guard, on the bash tool, declining what conventions §1/§2 forbid
+//     (fail-closed on timeout or guard error)
 //
 // What it deliberately does not wire: the involve gate. That hook exists to
 // answer the permission prompt before a file edit while .env reads INVOLVE=low,
@@ -25,7 +26,8 @@ import { fileURLToPath } from "node:url";
 
 const HOOKS_DIR = dirname(fileURLToPath(import.meta.url));
 
-const GUARD_PRECHECK = /git|execs\/(?:scpts|run\.sh)|\.await/;
+const GUARD_PRECHECK = /git|g['"\\]|execs\/(?:scpts|run\.sh)|\.await/;
+const GUARD_TIMEOUT_MS = 60000;
 
 export default function (pi: ExtensionAPI) {
 	// The context message is injected at a prompt rather than at session start,
@@ -38,23 +40,32 @@ export default function (pi: ExtensionAPI) {
 
 	const hook = (name: string) => join(HOOKS_DIR, name);
 
-	// A hook that prints nothing has nothing to say — an empty memory store, or a
-	// copy this project does not carry. A hook that cannot be run at all is not
-	// worth a dialog either: code -1 with no text reads as "no decision" at both
-	// call sites below.
+	// Capture exit code, stdout, stderr, and killed/timeout status so context
+	// hooks can stay silent on empty output while commit_guard can fail closed
+	// on any timeout, spawn error, or non-zero exit.
 	const run = async (script: string, args: string[], timeoutMs = 10000) => {
 		try {
 			const result = await pi.exec("bash", [script, ...args], { timeout: timeoutMs });
-			return { code: result.code, text: result.stdout.trim() };
-		} catch {
-			return { code: -1, text: "" };
+			return {
+				code: typeof result.code === "number" ? result.code : -1,
+				text: (result.stdout ?? "").trim(),
+				err: (result.stderr ?? "").trim(),
+				killed: Boolean((result as { killed?: boolean }).killed),
+			};
+		} catch (e) {
+			return {
+				code: -1,
+				text: "",
+				err: e instanceof Error ? e.message : String(e ?? ""),
+				killed: false,
+			};
 		}
 	};
 
 	// The two context hooks say what they have to say on stdout and exit 0.
 	const context = async (name: string, args: string[] = []) => {
-		const { code, text } = await run(hook(name), args);
-		return code === 0 ? text : "";
+		const { code, text, killed } = await run(hook(name), args);
+		return !killed && code === 0 ? text : "";
 	};
 
 	pi.on("session_start", async () => {
@@ -98,10 +109,26 @@ export default function (pi: ExtensionAPI) {
 	pi.on("tool_call", async (event, ctx) => {
 		if (!isToolCallEventType("bash", event)) return;
 		if (typeof event.input.command !== "string" || !GUARD_PRECHECK.test(event.input.command)) return;
-		// The guard declines by printing one reason and exiting non-zero; exit 0
-		// with no output is its "no decision", and so is a copy that would not run.
-		const { code, text } = await run(hook("star_commit_guard.sh"), [event.input.command, ctx.cwd], 60000);
-		if (code > 0 && text) return { block: true, reason: text };
+		// Fail closed: exit 0 (not killed) allows; any decline, 60s timeout, or
+		// execution error blocks the command so a broken or stalled guard never
+		// lets a forbidden git operation or unreviewed launch through.
+		const args = ctx?.cwd ? [event.input.command, ctx.cwd] : [event.input.command];
+		const { code, text, err, killed } = await run(hook("star_commit_guard.sh"), args, GUARD_TIMEOUT_MS);
+		if (killed) {
+			return {
+				block: true,
+				reason:
+					"STAR commit guard timed out after 60s (blocked fail-closed by .pi/extensions/star-hooks/index.ts — inspect the command or hand it to the user to run)",
+			};
+		}
+		if (code !== 0) {
+			if (text) return { block: true, reason: text };
+			const detail = err || `guard exited with code ${code}`;
+			return {
+				block: true,
+				reason: `STAR commit guard error: ${detail} (blocked fail-closed by .pi/extensions/star-hooks/index.ts — run execs/update.sh or hand the command to the user to run)`,
+			};
+		}
 	});
 }
 

@@ -1,7 +1,7 @@
 # A strict JSON reader/writer and small tree API; no user text is evaluated.
 # NUL strings are rejected because shell variables cannot preserve them.
 { if(!streaming) input = input $0 "\n" }
-function a(i) { return i<=ENVIRON["STAR_JSON_ARG_COUNT"] ? ENVIRON["STAR_JSON_ARG_" i] : "" }
+function a(i) { return i<=ENVIRON["STAR_JSON_ARG_COUNT"]+0 ? ENVIRON["STAR_JSON_ARG_" i] : "" }
 function reset_json() { serial=0; split("",types); split("",values); split("",children); split("",keys); split("",sizes) }
 function parse_error(message) { parse_failure=message; return 0 }
 function die(message) { print "JSON: " message > "/dev/stderr"; exit 2 }

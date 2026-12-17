@@ -987,6 +987,22 @@ if ! run_perl_report "Check 10 static" -e '
     print "FAIL\tconventions §12 no longer states the 180-day aging window\n"
         if index($conv, "180 days") < 0;
 
+    my @shared_core = qw(
+        .agents/scripts/json.awk .agents/scripts/json.sh .agents/scripts/shell_heredoc.sh
+        .agents/scripts/commit_guard.sh .agents/scripts/bash_gate.sh .agents/scripts/involve.sh
+        .agents/scripts/memory.sh .agents/scripts/model_id.sh
+    );
+    for my $f (@shared_core) {
+        print "FAIL\t$f is missing from the 8-script shared core\n" unless -f $f;
+    }
+    for my $obsolete (qw(
+        .agents/scripts/commit_guard_core.sh .agents/scripts/bash_gate_core.sh
+        .agents/scripts/involve_core.sh .agents/scripts/memory_core.sh
+        .agents/scripts/involve_common.sh .agents/scripts/memory_index.sh
+    )) {
+        print "FAIL\t$obsolete is obsolete and must not coexist with the canonical 8-script shared core\n" if -e $obsolete;
+    }
+
     my @mhooks = qw(
         .claude/hooks/star_memory.sh .codex/hooks/star_memory.sh
         .cursor/hooks/star_memory.sh .kimi-code/hooks/star_memory.sh
@@ -994,19 +1010,19 @@ if ! run_perl_report "Check 10 static" -e '
         .qwen/hooks/star_memory.sh .agy/hooks/star_memory.sh
         .devin/hooks/star_memory.sh
     );
-    if (-f ".agents/scripts/memory_core.sh") {
-        my $mc = slurp(".agents/scripts/memory_core.sh") // "";
-        print "FAIL\t.agents/scripts/memory_core.sh no longer carries the memory index separator \x27 · \x27\n"
+    if (-f ".agents/scripts/memory.sh") {
+        my $mc = slurp(".agents/scripts/memory.sh") // "";
+        print "FAIL\t.agents/scripts/memory.sh no longer carries the memory index separator \x27 · \x27\n"
             if index($mc, " \xC2\xB7 ") < 0;
-        print "FAIL\t.agents/scripts/memory_core.sh lost a spelling of the 180-day cutoff (-v-180d / \x27180 days ago\x27)\n"
+        print "FAIL\t.agents/scripts/memory.sh lost a spelling of the 180-day cutoff (-v-180d / \x27180 days ago\x27)\n"
             if index($mc, "-v-180d") < 0 || index($mc, "180 days ago") < 0;
-        print "FAIL\t.agents/scripts/memory_core.sh no longer gates the stale mark on the literal type env\n"
+        print "FAIL\t.agents/scripts/memory.sh no longer gates the stale mark on the literal type env\n"
             if index($mc, "f[\"type\"] == \"env\"") < 0;
         for my $f (@mhooks) {
             next unless -f $f;
             my $c = slurp($f) // "";
-            if (index($c, "memory_core.sh") < 0 && index($c, " \xC2\xB7 ") < 0) {
-                print "FAIL\t$f neither sources memory_core.sh nor carries the memory index separator \x27 · \x27\n";
+            if (index($c, "memory.sh") < 0 && index($c, " \xC2\xB7 ") < 0) {
+                print "FAIL\t$f neither sources memory.sh nor carries the memory index separator \x27 · \x27\n";
             }
         }
     } else {

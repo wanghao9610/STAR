@@ -903,7 +903,7 @@ for host in claude cursor agy devin kimi-code; do
         *) assert_json 'if(!index(val(at(r,".hookSpecificOutput.permissionDecisionReason")),"bad\"name\\x.bin")) exit 1' ;;
     esac
 done
-# Unified relative-path handling in involve_core.sh and Antigravity reason wording.
+# Unified relative-path handling in involve.sh and Antigravity reason wording.
 write .env 'INVOLVE=low'
 for host in claude devin qwen agy; do
     hook_path "$host" star_involve_gate
@@ -932,7 +932,7 @@ for host in claude devin qwen agy; do
         assert_equal ''
     done
 done
-# bash_gate_core.sh wrapper-walk alignment: source/. and timeout duration regex.
+# bash_gate.sh wrapper-walk alignment: source/. and timeout duration regex.
 for host in claude devin; do
     hook_path "$host" star_bash_gate
     for red_cmd in 'source rm -f x' '. rm -f x' 'timeout 12h rm -rf build' 'timeout 0.5s git push origin main'; do
@@ -971,7 +971,8 @@ assert_equal ''
 
 kimi_marker_dir="$TMPDIR/star-kimi-$(id -u)"
 mkdir -p "$kimi_marker_dir"
-ln -sf "$sandbox/symlink-target" "$kimi_marker_dir/memory_sym-sid"
+proj_hash="$(printf '%s' "$(cd -- "$project" && pwd -P)" | cksum | awk '{print $1}')"
+ln -sf "$sandbox/symlink-target" "$kimi_marker_dir/memory_${proj_hash}_sym-sid"
 : > "$kimi_marker_dir/memory_stale-sid"
 touch -t 202001010000 "$kimi_marker_dir/memory_stale-sid"
 hook_path kimi-code star_memory
@@ -979,9 +980,274 @@ case_ 'Kimi memory ignores symlinked marker, replaces atomically, and prunes sta
 run 0 '{"session_id":"sym-sid"}' "$hook"
 assert_contains "$summary"
 assertions=$((assertions + 1))
-[ ! -L "$kimi_marker_dir/memory_sym-sid" ] && [ -f "$kimi_marker_dir/memory_sym-sid" ] || fail 'kimi marker symlink not replaced atomically'
+[ ! -L "$kimi_marker_dir/memory_${proj_hash}_sym-sid" ] && [ -f "$kimi_marker_dir/memory_${proj_hash}_sym-sid" ] || fail 'kimi marker symlink not replaced atomically'
 assertions=$((assertions + 1))
 [ ! -e "$kimi_marker_dir/memory_stale-sid" ] || fail 'stale kimi marker was not pruned'
+# Cross-project Kimi hash isolation: a second project with the same session_id
+# still receives its own memory index and model_id injection.
+project2="$sandbox/project-two"
+mkdir -p "$project2/.agents/scripts" "$project2/.kimi-code/hooks" "$project2/.star/memory"
+cp "$repo/.agents/scripts/"* "$project2/.agents/scripts/"
+cp "$repo/.kimi-code/hooks/"*.sh "$project2/.kimi-code/hooks/"
+case_ 'Kimi empty store writes no marker so later-added memory injects in same session'
+data=$(cd "$project2" && printf '%s' '{"session_id":"sym-sid"}' | "$BASH" "$project2/.kimi-code/hooks/star_memory.sh" 2>"$sandbox/stderr") || fail "kimi empty store failed"
+assert_equal ''
+printf '%s\n' '---' 'type: decision' 'scope: project' 'verified: 2099-05-05' 'summary: Second project note.' '---' > "$project2/.star/memory/p2.md"
+case_ 'Kimi project-path hash isolates identical session_id across projects'
+data=$(cd "$project2" && printf '%s' '{"session_id":"sym-sid"}' | "$BASH" "$project2/.kimi-code/hooks/star_memory.sh" 2>"$sandbox/stderr") || fail "kimi project2 memory failed"
+assert_contains 'Second project note.'
+# memory.sh: broken symlink, leading *.md directory, and quoted verified: dates.
+mkdir -p "$project/.star/memory/00_dir.md"
+ln -sf "$sandbox/nonexistent-memory-target" "$project/.star/memory/00_broken.md"
+write .star/memory/quoted-env.md '---
+type: env
+scope: machine:box
+verified: "2000-02-02"
+summary: Quoted stale env.
+---'
+hook_path claude star_memory
+case_ 'Memory indexer skips broken symlinks and directories while aging quoted verified dates'
+run 0 '' "$hook" --list
+assert_contains 'Quoted stale env.  [stale: verify before relying on it]'
+assert_contains 'CRLF memory note.'
+assert_not_contains '00_broken'
+assert_not_contains '00_dir'
+rm -rf "$project/.star/memory/00_dir.md" "$project/.star/memory/00_broken.md" "$project/.star/memory/quoted-env.md"
+# involve.sh Q4: Skill parameter can ONLY escalate (low < medium < high), never lower.
+write .env 'INVOLVE=medium'
+write involve-no-lower.jsonl '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>plan involve=high</command-args>"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"star-plan-executor","args":"plan involve=low"}}]}}'
+case_ 'Involve Skill parameter cannot lower typed involve=high to low'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$project/involve-no-lower.jsonl")" "$project"
+assert_equal high
+write involve-env-no-lower.jsonl '{"type":"user","message":{"content":"<command-name>/star-flow-status</command-name><command-args></command-args>"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"star-plan-executor","args":"plan involve=low"}}]}}'
+case_ 'Involve Skill parameter cannot lower .env INVOLVE=medium to low'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$project/involve-env-no-lower.jsonl")" "$project"
+assert_equal medium
+write involve-escalate-high.jsonl '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>plan involve=low</command-args>"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"star-plan-executor","args":"plan involve=high"}}]}}'
+case_ 'Involve Skill parameter escalates typed involve=low to high'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$project/involve-escalate-high.jsonl")" "$project"
+assert_equal high
+# involve.sh: 4-harness transcripts (Codex and Qwen) + growing-tail (>256KB) + cache + symlinked parent + Codex pure apply_patch envelope + APFS case-insensitive callback.
+write .env 'INVOLVE=medium'
+write codex-involve.jsonl '{"type":"event_msg","payload":{"type":"user_message","message":"$star-auto plan 01 involve=low"}}'
+hook_path codex star_involve_gate
+case_ 'Codex edit gate resolves per-invocation involve=low from transcript_path'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); put(r,"transcript_path",string(a(2))); print json(r)' '*** Begin Patch
+*** Update File: src/example.sh
+@@
+-old
++new
+*** End Patch' "$project/codex-involve.jsonl")
+run 0 "$payload" "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.decision.behavior"),parse("\"allow\"")))) exit 1'
+case_ 'Codex edit gate rejects chained commands after *** End Patch'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); put(r,"transcript_path",string(a(2))); print json(r)' '*** Begin Patch
+*** Update File: src/example.sh
+@@
+-old
++new
+*** End Patch
+rm -rf /tmp/bad' "$project/codex-involve.jsonl")
+run 0 "$payload" "$hook"
+assert_equal ''
+write qwen-involve.jsonl '{"type":"user","message":{"parts":[{"text":"Read `.agents/commands/star-auto.md` [plan 01 involve=low]"}]}}'
+hook_path qwen star_involve_gate
+case_ 'Qwen edit gate resolves per-invocation involve=low from transcript_path'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); put(r,"transcript_path",string(a(2))); print json(r)' "$project/src/example.sh" "$project/qwen-involve.jsonl")
+run 0 "$payload" "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"allow\"")))) exit 1'
+# Growing-tail (>256KB) transcript scan & cache invalidation.
+big_transcript="$project/involve-big.jsonl"
+{
+    printf '%s\n' '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>plan involve=high</command-args>"}}'
+    pad="$(printf '%0256d' 0)"
+    for _i in $(seq 1 1100); do
+        printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]}}\n' "$pad"
+    done
+    printf '%s\n' '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>plan involve=low</command-args>"}}'
+} > "$big_transcript"
+case_ 'Involve growing-tail scan finds recent typed token past 256KB and caches it'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$big_transcript")" "$project"
+assert_equal low
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$big_transcript")" "$project"
+assert_equal low
+printf '%s\n' '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>plan involve=high</command-args>"}}' >> "$big_transcript"
+case_ 'Involve cache invalidates when transcript grows'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$big_transcript")" "$project"
+assert_equal high
+# Symlinked-parent resolution and APFS case-insensitive protected callback.
+write .env 'INVOLVE=low'
+mkdir -p "$project/src"
+ln -s "$project" "$sandbox/proj-link"
+hook_path claude star_involve_gate
+case_ 'Involve gate resolves symlinked parent directory inside project root'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); print json(r)' "$sandbox/proj-link/src/new.sh")
+run 0 "$payload" "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"allow\"")))) exit 1'
+case_ 'Involve gate blocks .env through symlinked parent directory'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); print json(r)' "$sandbox/proj-link/.env")
+run 0 "$payload" "$hook"
+assert_equal ''
+case_ 'Involve APFS case-insensitive protected callback rejects mixed-case Mates/'
+data=$("$BASH" -c 'source "$1"; star_involve_rel_protected() { case "$1" in mates|mates/*) return 0 ;; esac; return 1; }; star_involve_init_root "$2"; if star_involve_path_ok "$2/Mates/MANIFEST.md"; then echo ALLOW; else echo DENY; fi' _ "$project/.agents/scripts/involve.sh" "$project")
+assert_equal DENY
+# Internal symlink escapes under the project root (dir symlinks, nested nonexistent
+# paths beneath them, file symlinks to outside/.env/protected, broken symlinks, and cwd_rel).
+outside_dir="$sandbox/outside-target"
+mkdir -p "$outside_dir" "$project/mates"
+printf 'secret\n' > "$outside_dir/secret.txt"
+printf 'evidence\n' > "$project/mates/MANIFEST.md"
+ln -s "$outside_dir" "$project/link_out"
+ln -s "$outside_dir" "$project/src/sub_link_out"
+ln -s "$outside_dir/secret.txt" "$project/src/file_link_out.txt"
+ln -s "../.env" "$project/src/file_link_env.txt"
+ln -s "$project/mates" "$project/link_mates"
+ln -s "$sandbox/nonexistent-outside-dir" "$project/link_broken_out"
+hook_path claude star_involve_gate
+for escaped in \
+    "$project/link_out/secret.txt" \
+    "$project/link_out/newdir/deep/secret.txt" \
+    "link_out/secret.txt" \
+    "link_out/newdir/deep/secret.txt" \
+    "$project/src/sub_link_out/secret.txt" \
+    "src/sub_link_out/secret.txt" \
+    "$project/src/file_link_out.txt" \
+    "src/file_link_out.txt" \
+    "$project/src/file_link_env.txt" \
+    "src/file_link_env.txt" \
+    "$project/link_broken_out/file.txt" \
+    "link_broken_out/file.txt"; do
+    case_ "Involve gate blocks internal symlink escape: $escaped"
+    payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); print json(r)' "$escaped")
+    run 0 "$payload" "$hook"
+    assert_equal ''
+done
+case_ 'Involve gate blocks internal symlink into protected mates/ directory'
+data=$("$BASH" -c 'source "$1"; star_involve_rel_protected() { case "$1" in mates|mates/*) return 0 ;; esac; return 1; }; star_involve_init_root "$2"; if star_involve_path_ok "$2/link_mates/MANIFEST.md"; then echo ALLOW; else echo DENY; fi' _ "$project/.agents/scripts/involve.sh" "$project")
+assert_equal DENY
+case_ 'star_involve_cwd_rel rejects symlink directory pointing outside project root'
+data=$("$BASH" -c 'source "$1"; star_involve_init_root "$2"; if star_involve_cwd_rel "$2/link_out" >/dev/null; then echo OK; else echo REJECT; fi' _ "$project/.agents/scripts/involve.sh" "$project")
+assert_equal REJECT
+case_ 'star_involve_cwd_rel rejects nonexistent subdir under escaping symlink'
+data=$("$BASH" -c 'source "$1"; star_involve_init_root "$2"; if star_involve_cwd_rel "$2/link_out/deep/new" >/dev/null; then echo OK; else echo REJECT; fi' _ "$project/.agents/scripts/involve.sh" "$project")
+assert_equal REJECT
+hook_path codex star_involve_gate
+case_ 'Codex edit gate blocks relative patch path escaping via symlink in cwd subdir'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); put(r,"cwd",string(a(2))); print json(r)' '*** Begin Patch
+*** Update File: sub_link_out/secret.txt
+@@
+-old
++new
+*** End Patch' "$project/src")
+run 0 "$payload" "$hook"
+assert_equal ''
+case_ 'Codex edit gate blocks patch when cwd itself is an escaping symlink'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); put(r,"cwd",string(a(2))); print json(r)' '*** Begin Patch
+*** Update File: secret.txt
+@@
+-old
++new
+*** End Patch' "$project/link_out")
+run 0 "$payload" "$hook"
+assert_equal ''
+rm -rf "$project/link_out" "$project/src/sub_link_out" "$project/src/file_link_out.txt" \
+       "$project/src/file_link_env.txt" "$project/link_mates" "$project/link_broken_out" "$project/mates"
+# commit_guard.sh: 14 git subcommands, wrappers, :(magic) pathspecs, --for/--forc, git add 10MB, shell_heredoc.sh.
+hook_path claude star_commit_guard
+for command_text in \
+    'git add :(top)' 'git add --for .env' 'git add --forc .env' 'git commit -m msg .' \
+    'git filter-branch --all' 'git filter-repo --path foo' \
+    'git branch -M main' 'git branch -C main' 'git branch --forc main' \
+    'git switch --forc main' 'git switch --discard-changes main' \
+    'git checkout -- .' 'git restore .' 'git restore --staged --worktree .' \
+    'git clean -fd' 'git stash drop' 'git stash clear' \
+    'git tag -d v1' 'git tag -f v1' 'git tag --del v1' 'git tag --forc v1' \
+    'git update-ref --stdin' 'git update-ref -d refs/tags/v1' \
+    'git push -f origin main' 'git push --force origin main' 'git push --force-with-lease origin main' \
+    'git push -d origin feat' 'git push --delete origin feat' 'git push --prune origin' \
+    'git push --mirror origin' 'git push origin +main' 'git push origin :v1' \
+    'env -u FOO git add -A' 'echo x | xargs -I {} git add -A' \
+    'timeout -s TERM 10s git reset --hard' 'nice -n 5 git rebase main' \
+    'eval "echo ok; git add -A"' \
+    'bash -ce "git push --force"' \
+    'bash -c -e "git push --force"' \
+    'bash -c -- "git push --force"' \
+    'env bash -ce "git reset --hard"' \
+    'bash -ce "execs/run.sh run"' \
+    'sh -euo pipefail -c "git add -A"' \
+    'bash --rcfile /dev/null -c "git reset --hard"' \
+    'env -S"git push --force"' \
+    'env --split-string="git push --force"' \
+    'env -iS "git reset --hard"' \
+    'env -S "git push" --force' \
+    $'bash <<\'EOF\'\ngit add -A\nEOF' \
+    $'cat <<EOF | sh\ngit add -A\nEOF'; do
+    case_ "Commit guard declines extended rule: ${command_text//$'\n'/ ; }"
+    payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); print json(r)' "$command_text")
+    run 0 "$payload" "$hook"
+    assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"deny\"")))) exit 1'
+done
+for command_text in \
+    'git restore --staged .' 'git clean -n' 'git push origin main' \
+    'git push --dry-run --force origin main' \
+    'git add :(exclude)big.bin src/example.sh' \
+    'bash -cn "git push --force"' \
+    'bash -c -n "git push --force"' \
+    $'git commit -m "$(cat <<\'EOF\'\nMention git add -A and rm -rf in commit message\nEOF\n)"'; do
+    case_ "Commit guard permits safe command: ${command_text//$'\n'/ ; }"
+    payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); print json(r)' "$command_text")
+    run 0 "$payload" "$hook"
+    assert_equal ''
+done
+# git add 10MB pre-check.
+add_big_tree="$sandbox/add-big"
+git init -q "$add_big_tree"
+dd if=/dev/zero of="$add_big_tree/ckpt.bin" bs=1048576 count=11 2>/dev/null
+case_ 'Commit guard blocks git add of >10MB file before staging'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string("git add ckpt.bin")); put(r,"tool_input",x); put(r,"cwd",string(a(1))); print json(r)' "$add_big_tree")
+run 0 "$payload" "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"deny\"")) && index(val(at(r,".hookSpecificOutput.permissionDecisionReason")),"10 MB"))) exit 1'
+# bash_gate.sh: research profile (STAR default) vs writing profile (STAGE/STORY).
+write .env 'INVOLVE=low'
+hook_path claude star_bash_gate
+for research_cmd in 'pip install torch' 'conda install numpy' 'python3 -c "print(1)"' \
+    'node -e "console.log(1)"' 'sbatch job.sh' 'ssh gpu01 ls' 'curl -X POST https://example.com' \
+    'echo hi > src/example.sh'; do
+    case_ "Bash gate research profile allows: $research_cmd"
+    payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); print json(r)' "$research_cmd")
+    run 0 "$payload" "$hook"
+    assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"allow\"")))) exit 1'
+done
+for red_cmd in 'mpm --install foo' 'tlmgr install foo' 'git clean -fd' 'git restore .' \
+    'bash -ce "rm -rf build"' 'bash -c -- "rm -rf build"' 'env -S"rm -rf build"' \
+    $'bash 2>&1 <<EOF\nrm -rf build\nEOF'; do
+    case_ "Bash gate research profile blocks red line: ${red_cmd//$'\n'/ ; }"
+    payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); print json(r)' "$red_cmd")
+    run 0 "$payload" "$hook"
+    assert_equal ''
+done
+# Verify writing profile parameterization + APFS protected-path callback + tracked overwrite.
+writing_repo="$sandbox/writing-profile"
+git init -q "$writing_repo"
+mkdir -p "$writing_repo/mates"
+printf 'tracked\n' > "$writing_repo/tracked.tex"
+printf 'evidence\n' > "$writing_repo/mates/data.csv"
+git -C "$writing_repo" add tracked.tex mates/data.csv
+for w_block in 'pip install foo' 'python3 -c "print(1)"' 'node -e "1"' 'perl -pi -e "s/a/b/" x' \
+    'sbatch job.sh' 'ssh box ls' 'curl -X POST https://example.com' \
+    'echo x > Mates/data.csv' 'echo x > tracked.tex'; do
+    case_ "Bash gate writing profile blocks: $w_block"
+    data=$("$BASH" -c 'STAR_BASH_GATE_PROFILE=writing; star_is_protected_rel() { case "$1" in .env|*/.env|mates|mates/*|*/mates|*/mates/*) return 0 ;; esac; return 1; }; source "$1"; if star_bash_gate_allow "$2" "$3" "$3"; then echo ALLOW; else echo PROMPT; fi' _ "$project/.agents/scripts/bash_gate.sh" "$w_block" "$writing_repo")
+    assert_equal PROMPT
+done
+for w_allow in 'cat Mates/data.csv' 'curl -X POST -d "{}" https://api.semanticscholar.org/graph/v1/paper/batch' 'rg --files .'; do
+    case_ "Bash gate writing profile allows: $w_allow"
+    data=$("$BASH" -c 'STAR_BASH_GATE_PROFILE=writing; star_is_protected_rel() { case "$1" in .env|*/.env|mates|mates/*|*/mates|*/mates/*) return 0 ;; esac; return 1; }; source "$1"; if star_bash_gate_allow "$2" "$3" "$3"; then echo ALLOW; else echo PROMPT; fi' _ "$project/.agents/scripts/bash_gate.sh" "$w_allow" "$writing_repo")
+    assert_equal ALLOW
+done
 # .dsh/hooks/install.sh and .kimi-code/hooks/install.sh execution & timestamped backup tests.
 dsh_home="$sandbox/dsh-home"
 mkdir -p "$dsh_home/profiles/default"

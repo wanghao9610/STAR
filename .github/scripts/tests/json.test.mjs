@@ -142,7 +142,7 @@ test("star_json_models and star_json_invocations reverse-scan files identically 
         assert.equal(partialRes.status, 0, partialRes.stderr);
         assert.equal(partialRes.stdout.trim(), "qwen-valid");
 
-        // 3. Invocations: multiple Skill tool_use blocks on one assistant line -> last matching block wins.
+        // 3. Invocations: typed command followed by multiple Skill tool_use blocks -> chronological T + S records.
         const multiSkillFile = join(dir, "inv-multi.jsonl");
         writeFileSync(multiSkillFile, [
             '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>01 involve=high</command-args>"}}',
@@ -151,9 +151,10 @@ test("star_json_models and star_json_invocations reverse-scan files identically 
         ].join("\n") + "\n");
         const multiRev = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations < "$2"', "_", helper, multiSkillFile], { encoding: "utf8" });
         const multiFwd = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_invocations < "$2"', "_", helper, multiSkillFile], { encoding: "utf8" });
+        const expectedMulti = "T\t01 involve=high\nS\t01 involve=low\nS\t01 involve=medium";
         assert.equal(multiRev.status, 0, multiRev.stderr);
-        assert.equal(multiRev.stdout.trim(), "01 involve=medium");
-        assert.equal(multiFwd.stdout.trim(), "01 involve=medium");
+        assert.equal(multiRev.stdout.trim(), expectedMulti);
+        assert.equal(multiFwd.stdout.trim(), expectedMulti);
 
         // 4. Invocations: later bare STAR command with empty args stops reverse scan instead of leaking earlier involve=low.
         const resetFile = join(dir, "inv-reset.jsonl");
@@ -164,10 +165,43 @@ test("star_json_models and star_json_invocations reverse-scan files identically 
         const resetRev = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations < "$2"', "_", helper, resetFile], { encoding: "utf8" });
         const resetFwd = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_invocations < "$2"', "_", helper, resetFile], { encoding: "utf8" });
         assert.equal(resetRev.status, 0, resetRev.stderr);
-        assert.equal(resetRev.stdout.trim(), "");
-        assert.equal(resetFwd.stdout.trim(), "");
+        assert.equal(resetRev.stdout, "T\t\n");
+        assert.equal(resetFwd.stdout, "T\t\n");
 
-        // 5. star_json_context explicit devin case.
+        // 5. skip_first=1 drops a truncated leading line from a mid-file tail chunk.
+        const chunkFile = join(dir, "inv-chunk.jsonl");
+        writeFileSync(chunkFile, [
+            '{"type":"user","message":{"content":"<command-name>/star-auto</command-name><command-args>01 involve=low</command-args>"}}',
+            '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"star-plan-executor","args":"01 involve=high"}}]}}',
+        ].join("\n") + "\n");
+        const chunkRes = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations claude 1 < "$2"', "_", helper, chunkFile], { encoding: "utf8" });
+        assert.equal(chunkRes.status, 0, chunkRes.stderr);
+        assert.equal(chunkRes.stdout.trim(), "S\t01 involve=high");
+
+        // 6. 4-harness invocations: codex ($star / /star) and qwen (direct, command-args, and Read fallback).
+        const codexFile = join(dir, "inv-codex.jsonl");
+        writeFileSync(codexFile, [
+            '{"type":"event_msg","payload":{"type":"user_message","message":"$star-auto plan 01 involve=low"}}',
+            '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"/star-plan-executor 02 involve=high"}]}}',
+        ].join("\n") + "\n");
+        const codexRev = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations codex < "$2"', "_", helper, codexFile], { encoding: "utf8" });
+        const codexFwd = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_invocations codex < "$2"', "_", helper, codexFile], { encoding: "utf8" });
+        assert.equal(codexRev.status, 0, codexRev.stderr);
+        assert.equal(codexRev.stdout.trim(), "T\t02 involve=high");
+        assert.equal(codexFwd.stdout.trim(), "T\t02 involve=high");
+
+        const qwenFile = join(dir, "inv-qwen.jsonl");
+        writeFileSync(qwenFile, [
+            '{"type":"user","message":{"parts":[{"text":"/star-auto 01 involve=low"}]}}',
+            '{"type":"user","message":{"parts":[{"text":"Read `.agents/commands/star-auto.md` [02 involve=high]"}]}}',
+        ].join("\n") + "\n");
+        const qwenRev = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations qwen < "$2"', "_", helper, qwenFile], { encoding: "utf8" });
+        const qwenFwd = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_invocations qwen < "$2"', "_", helper, qwenFile], { encoding: "utf8" });
+        assert.equal(qwenRev.status, 0, qwenRev.stderr);
+        assert.equal(qwenRev.stdout.trim(), "T\t02 involve=high");
+        assert.equal(qwenFwd.stdout.trim(), "T\t02 involve=high");
+
+        // 7. star_json_context explicit devin case.
         const devinCtx = spawnSync("bash", ["-c", 'source "$1"; star_json_context devin SessionStart "hello devin"', "_", helper], { encoding: "utf8" });
         assert.equal(devinCtx.status, 0, devinCtx.stderr);
         assert.deepEqual(JSON.parse(devinCtx.stdout), {
@@ -176,4 +210,41 @@ test("star_json_models and star_json_invocations reverse-scan files identically 
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
+});
+
+test("star_json_read and a(i) numeric coercion handle 10+ args, fallback chains, and multiline values", () => {
+    // 12 args to star_json_object tests ENVIRON["STAR_JSON_ARG_COUNT"]+0 numeric comparison (10 vs "2").
+    const objRes = spawnSync(
+        "bash",
+        ["-c", 'set -euo pipefail; source "$1"; star_json_object k1 v1 k2 v2 k3 v3 k4 v4 k5 v5 k6 v6', "_", helper],
+        { encoding: "utf8" },
+    );
+    assert.equal(objRes.status, 0, objRes.stderr);
+    assert.deepEqual(JSON.parse(objRes.stdout), { k1: "v1", k2: "v2", k3: "v3", k4: "v4", k5: "v5", k6: "v6" });
+
+    // Single-pass star_json_read preserves newlines, tabs, quotes, trailing spaces, and fallback order.
+    const payload = JSON.stringify({
+        tool_input: {
+            command: 'line 1 "quoted"\n\tline 2 trailing   \n',
+            workdir: "",
+        },
+        cwd: "/tmp/fallback dir",
+        nested: { empty: "", hit: "ok" },
+    });
+    const readRes = spawnSync(
+        "bash",
+        [
+            "-c",
+            'set -euo pipefail; source "$1"; input=$(cat); star_json_read "$input" cmd "tool_input.command" dir "tool_input.workdir|cwd" val "nested.empty|nested.hit" miss "no.such|also.missing"; printf "%s\\0%s\\0%s\\0%s" "$cmd" "$dir" "$val" "$miss"',
+            "_",
+            helper,
+        ],
+        { input: payload, encoding: "utf8" },
+    );
+    assert.equal(readRes.status, 0, readRes.stderr);
+    const [cmd, dir, val, miss] = readRes.stdout.split("\0");
+    assert.equal(cmd, 'line 1 "quoted"\n\tline 2 trailing   \n');
+    assert.equal(dir, "/tmp/fallback dir");
+    assert.equal(val, "ok");
+    assert.equal(miss, "");
 });

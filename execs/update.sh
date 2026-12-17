@@ -135,6 +135,10 @@ INSTALL_CONFIGS=(
 # updates without deleting them; pass --prune-retired to remove any that remain
 # absent from the target upstream ref.
 RETIRED_STAR_PATHS=(
+    ".agents/scripts/bash_gate_core.sh"
+    ".agents/scripts/commit_guard_core.sh"
+    ".agents/scripts/involve_core.sh"
+    ".agents/scripts/memory_core.sh"
     ".claude/hooks/star_plan_gate.sh"
     ".gemini/antigravity-cli"
     "docs/mds/star-workflow/memory_spec.md"
