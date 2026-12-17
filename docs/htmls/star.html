@@ -237,9 +237,9 @@
           <h3>Shape<small>Converge on a topic and turn it into verifiable plans.</small></h3>
         </div>
         <div class="skills">
-          <div class="skill"><code>star-proj-adopt</code><p>Adopt an already-started project without disturbing it: survey, symlink, record.</p></div>
-          <div class="skill"><code>star-idea-storm</code><p>Converge a vague interest into a defensible research topic, scored on six dimensions.</p></div>
-          <div class="skill"><code>star-plan-coach</code><p>Clarify the idea through staged questions into a strategic research plan.</p></div>
+          <div class="skill"><code>star-proj-adopt</code><span class="explicit-badge" title="Explicit-only: run only when named explicitly (or under /star-auto)">†</span><p>Adopt an already-started project without disturbing it: survey, symlink, record.</p></div>
+          <div class="skill"><code>star-idea-storm</code><span class="explicit-badge" title="Explicit-only: run only when named explicitly (or under /star-auto)">†</span><p>Converge a vague interest into a defensible research topic, scored on six dimensions.</p></div>
+          <div class="skill"><code>star-plan-coach</code><span class="explicit-badge" title="Explicit-only: run only when named explicitly (or under /star-auto)">†</span><p>Clarify the idea through staged questions into a strategic research plan.</p></div>
           <div class="skill"><code>star-refs-reviewer</code><p>Survey related work into analysis notes and a verified, classified bibliography.</p></div>
         </div>
       </div>
@@ -250,9 +250,9 @@
           <h3>Build<small>Stand up the codebase and the runtime it needs.</small></h3>
         </div>
         <div class="skills">
-          <div class="skill"><code>star-code-architect</code><p>Set up the codebase from a scored reference implementation, or survey and reorganize the code already there, and record the architecture.</p></div>
+          <div class="skill"><code>star-code-architect</code><span class="explicit-badge" title="Explicit-only: run only when named explicitly (or under /star-auto)">†</span><p>Set up the codebase from a scored reference implementation, or survey and reorganize the code already there, and record the architecture.</p></div>
           <div class="skill"><code>star-env-builder</code><p>Build the conda env or venv from <em>.env</em>, resolve dependencies, verify it runs.</p></div>
-          <div class="skill"><code>star-plan-decomposer</code><p>Split strategic plans recursively into verifiable, executable sub-plans.</p></div>
+          <div class="skill"><code>star-plan-decomposer</code><span class="explicit-badge" title="Explicit-only: run only when named explicitly (or under /star-auto)">†</span><p>Split strategic plans recursively into verifiable, executable sub-plans.</p></div>
         </div>
       </div>
 
@@ -274,7 +274,7 @@
           <h3>Steer<small>Keep the plan tree honest against execution evidence.</small></h3>
         </div>
         <div class="skills">
-          <div class="skill"><code>star-plan-reviser</code><p>Revise a plan in place against its execution evidence, with a revision history.</p></div>
+          <div class="skill"><code>star-plan-reviser</code><span class="explicit-badge" title="Explicit-only: run only when named explicitly (or under /star-auto)">†</span><p>Revise a plan in place against its execution evidence, with a revision history.</p></div>
           <div class="skill"><code>star-expt-digest</code><p>Summarize what the programme has done lately: verdicts, movement, gaps.</p></div>
           <div class="skill"><code>star-flow-status</code><p>Report progress across the whole flow and the single next action to take.</p></div>
         </div>
@@ -287,10 +287,15 @@
         </div>
         <div class="skills">
           <div class="skill"><code>star-metd-summarize</code><p>Compile the plan tree into paper-ready method documents, flagging the unverified.</p></div>
-          <div class="skill"><code>star-code-release</code><p>Prepare the repository for release: promote code, polish, compile the README, sweep for secrets.</p></div>
+          <div class="skill"><code>star-code-release</code><span class="explicit-badge" title="Explicit-only: run only when named explicitly (or under /star-auto)">†</span><p>Prepare the repository for release: promote code, polish, compile the README, sweep for secrets.</p></div>
         </div>
       </div>
     </div>
+
+    <p class="flow-note reveal">
+      <code>†</code> marks the seven explicit-only skills: the generic <code>/star</code> router never starts them on its own — run one only when you name it explicitly (or inside a user-typed <code>/star-auto &lt;goal&gt;</code> run, which grants bounded goal autonomy).
+      Invoke a skill as <code>/star-&lt;name&gt;</code> — <code>$star-&lt;name&gt;</code> in Codex, <code>/skill:star-&lt;name&gt;</code> in DSH and Kimi Code — and a goal run as <code>/star-auto</code> (<code>$star-auto</code> in Codex, <code>/skill:star-auto</code> in Kimi Code).
+    </p>
 
     <figure class="workflow-map reveal">
       <img src="./srcs/star-research-workflow.svg" alt="STAR research workflow: thirteen skills in running order plus two that read across them, what each writes, and how the per-leaf loop closes" loading="lazy">

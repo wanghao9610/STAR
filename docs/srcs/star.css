@@ -583,17 +583,48 @@ h2 {
   background: var(--panel-hi);
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
 }
-.skill code {
+.skill > code {
   font-family: var(--mono);
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--phase-c, var(--gold));
+}
+.explicit-badge {
+  display: inline-block;
+  margin-left: 0.38rem;
+  padding: 0.02rem 0.42rem;
+  border: 1px solid color-mix(in srgb, var(--phase-c, var(--gold)) 45%, transparent);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  vertical-align: middle;
+  color: var(--phase-c, var(--gold));
+  background: color-mix(in srgb, var(--phase-c, var(--gold)) 11%, transparent);
 }
 .skill p { margin-top: 0.3rem; font-size: 0.82rem; color: var(--text-dim); line-height: 1.5; }
 @media (max-width: 760px) {
   .phase { grid-template-columns: 1fr; gap: 1rem; }
   .phase:not(:last-child)::after { display: none; }
   .skill { max-width: none; }
+}
+.flow-note {
+  margin-top: 1.6rem;
+  padding: 1rem 1.3rem;
+  border: 1px dashed var(--line-hi);
+  border-radius: 13px;
+  background: rgba(255, 216, 107, 0.04);
+  font-size: 0.88rem;
+  color: var(--text-dim);
+}
+.flow-note code {
+  font-family: var(--mono);
+  font-size: 0.82em;
+  color: var(--gold);
+  background: rgba(255, 216, 107, 0.08);
+  padding: 0.08em 0.4em;
+  border-radius: 5px;
 }
 .workflow-map {
   margin-top: 3.5rem;
@@ -782,7 +813,8 @@ a:focus-visible {
 [data-theme="light"] .family-step,
 [data-theme="light"] .family-links a:hover,
 [data-theme="light"] .card-icon { color: color-mix(in srgb, var(--card-c, var(--gold)) 68%, #1b2240); }
-[data-theme="light"] .skill code { color: color-mix(in srgb, var(--phase-c, var(--gold)) 75%, #1b2240); }
+[data-theme="light"] .skill > code,
+[data-theme="light"] .explicit-badge { color: color-mix(in srgb, var(--phase-c, var(--gold)) 75%, #1b2240); }
 [data-theme="light"] .tree-window,
 [data-theme="light"] .term {
   background: rgba(255, 255, 255, 0.88);
