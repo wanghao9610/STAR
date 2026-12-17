@@ -489,6 +489,7 @@ bash execs/update.sh
 
 该命令默认从 STAR 的 `main` 分支更新以下路径——九棵宿主树全在其中，除非 `STAR_HARNESSES` 或 `--harnesses` 收窄范围。共享的 `.agents/skills/`、`.agents/scripts/` 与 `.agents/commands/` 不受收窄影响，所以无论点名哪几棵树，每次运行都会更新它们。
 
+- `AGENTS.md` 与 `.cursor/rules/agent-instructions.mdc`——共享的 agent 协作规范（`--adopt` 原样保留，普通更新随上游覆盖；`--skill` 不触碰它们）
 - `.cursor/rules/skill-roots.mdc`、`.devin/rules/` 与 `.pi/APPEND_SYSTEM.md`——各个 skill 根目录归哪个宿主所有，以及 Cursor、Devin 和 Pi 该跟随哪一份副本
 - `.agents/skills/`——共享根目录——然后是 `.claude/skills/`、`.cursor/skills/`、`.dsh/skills/`、`.kimi-code/skills/`、`.pi/skills/`、`.qwen/skills/`
 - `.agents/scripts/`——钩子与 skill 脚本共用的 Bash/awk JSON、工作流与启动辅助脚本
@@ -498,27 +499,27 @@ bash execs/update.sh
 - `.agents/commands/`——唯一共享的 `/star` 分流名册与 `/star-auto` 流程——然后是 `.claude/commands/`、`.cursor/commands/`、`.qwen/commands/` 与 `.pi/prompts/` 中的宿主薄包装，外加 Pi 那份每个 skill 一条的 `/star-<名>`、Antigravity 在 `.agy/skills/` 下的两个包装 skill（由 `.agents/skills.json` 注册），以及 Devin 在 `.devin/skills/` 下的包装 skill
 - `.claude/agents/`、`.cursor/agents/`、`.devin/agents/` 与 `.qwen/agents/`——这四个宿主派发一次档位运行所用的具名代理 `star-plan`、`star-exec`、`star-read`，由 `bash execs/configure.sh` 从 `.env` 盖章：Cursor、Devin 与 Qwen 盖该档的 `model`，Claude Code 盖它的 `effort`
 - `.pi/agents/`、`.pi/extensions/star-plan-mode/`、`.pi/extensions/star-subagent/`、`.pi/extensions/star-permission-gate.ts` 与 `.pi/extensions/star-questionnaire.ts`——Pi 内核不自带的子代理、计划模式与结构化提问；你项目自己的扩展就放在它们旁边，不会被动到
-- `.agy/hooks/`、`.claude/hooks/`、`.codex/hooks/`、`.cursor/hooks/`、`.devin/hooks/`、`.dsh/hooks/`、`.kimi-code/hooks/`、`.pi/extensions/star-hooks/`、`.qwen/hooks/`，以及注册它们的那几个文件（注册不是自动的那几家）`.dsh/hooks.json` 与 `.dsh/cordis.patch.yml`、`.kimi-code/hooks.example.toml`、`.pi/extensions/star-hooks/index.ts`——model-id 溯源、项目记忆、提交守卫与 INVOLVE=low 放行编辑钩子
+- `.agy/hooks/`、`.claude/hooks/`、`.codex/hooks/`、`.cursor/hooks/`、`.devin/hooks/`、`.dsh/hooks/`、`.kimi-code/hooks/`、`.pi/extensions/star-hooks/`、`.qwen/hooks/`，以及配套模板文件（`.dsh/cordis.patch.yml`、`.kimi-code/hooks.example.toml` 与 `.pi/extensions/star-hooks/index.ts`）——model-id 溯源、项目记忆、提交守卫与 INVOLVE=low 放行编辑钩子
 - `docs/mds/star-workflow/research-workflow-conventions.md`——skill 运行时读取的共享工作流规约（面向人类查阅的 `research-workflow-skills*.md` 使用指南以及 `docs/srcs/` 下 STAR 自有的图标和流程图留在上游仓库，不再同步到下游）
 - `execs/run.sh`——出厂的实验启动脚本；你对它的改动会被替换，而它所启动的实验脚本（`execs/scpts/` 下）属于项目自己，绝不会被动到
 - `execs/update.sh`——更新脚本自己，好让你的项目建好之后上游才新增的路径仍然能到达它
 - `execs/configure.sh` — 模型配置同步与 Kimi 模型池注册入口
 
-agent 协作规范归项目自己所有：`AGENTS.md` 与抄录其正文的 `.cursor/rules/agent-instructions.mdc` 仅在缺失时安装，普通更新原样保留，只有在传入 `--force` 时才覆盖。
+`AGENTS.md` 与 `.cursor/rules/agent-instructions.mdc` 在 `--adopt` 时原样保留，在普通 `bash execs/update.sh` 更新时随上游覆盖（可先用 `--diff` 预览变更）。
 
 拉取来源由 `STAR_REPOSITORY` 指定，取值顺序为：环境变量、`.env`、内置默认值 `https://github.com/wanghao9610/STAR.git`。想长期跟随某个 fork，就写进 `.env`；只想临时改一次，在命令前加变量即可——`STAR_REPOSITORY=… bash execs/update.sh`。
 
 九棵宿主树里动哪几棵，由 `STAR_HARNESSES` 指定，取值顺序相同：环境变量、`.env`、默认全部。在 `.env` 里写 `STAR_HARNESSES=claude,pi` 就只维护这两棵；另外两个取值是 `all` 和 `none`，`none` 表示这次更新只剩共享骨架——`.agents/skills/`、`.agents/scripts/`、`.agents/commands/`、工作流规约、`execs/run.sh`、`execs/configure.sh`、更新脚本自己、`AGENTS.md`。没被选中的树完全不碰：不安装、不更新、也绝不删除，所以删掉了用不到的那几棵的项目，下次更新不会再被装回来；九棵都留着的项目不设这个键，行为和从前一样。收窄过的运行还只拉取它将要写入的那几棵，未提交改动的拦截也只覆盖这几棵。
 
-钩子注册配置（`HOOK_CONFIGS`：`.agents/hooks.json`、`.claude/settings.json`、`.codex/hooks.json`、`.cursor/hooks.json`、`.devin/hooks.v1.json`、`.qwen/settings.json`）以及项目配置（`PROJECT_CONFIGS`：`.agents/skills.json`、`.devin/config.json`、`.pi/settings.json`、`.cursorignore`），仅在缺失时安装，除非加 `--force`，否则绝不覆盖。若保留下来的配置与上游 STAR 钩子注册存在漂移，或遗漏了必需项（如 `.agents/skills.json` 缺少 `.agy/skills`、`.devin/config.json` 未关闭跨工具兼容导入、`.pi/settings.json` 未排除 `.agents/skills`），更新器会打印提示，同时完整保留你的文件与自定义钩子。更新绝不覆盖 `.env` 与 `.env.example`；需要接入新增配置键时，对照上游 [`.env.example`](.env.example) 手动添加即可。
+钩子注册配置（`HOOK_CONFIGS`：`.agents/hooks.json`、`.claude/settings.json`、`.codex/hooks.json`、`.cursor/hooks.json`、`.devin/hooks.v1.json`、`.dsh/hooks.json`、`.qwen/settings.json`）以及项目配置（`PROJECT_CONFIGS`：`.agents/skills.json`、`.devin/config.json`、`.pi/settings.json`、`.cursorignore`），仅在缺失时安装，除非加 `--force`，否则绝不覆盖。若保留下来的配置与上游 STAR 钩子注册存在漂移，或遗漏了必需项（如 `.agents/skills.json` 缺少 `.agy/skills`、`.devin/config.json` 未关闭跨工具兼容导入、`.pi/settings.json` 未排除 `.agents/skills`），更新器会通过结构化 JSON AST 检查打印提示，同时完整保留你的文件与自定义钩子。更新绝不覆盖 `.env` 与 `.env.example`；需要接入新增配置键时，对照上游 [`.env.example`](.env.example) 手动添加即可。
 
-更新脚本自己也在更新范围内，于是它同步的清单会跟着上游长，而不是停在你项目创建时的那一份——斜杠命令和 Pi 的那几个扩展能到达更早创建的项目，靠的就是这一条。替换方式是改名而非就地覆盖：做替换的这一次运行仍用它启动时的那份副本跑完，新版本从下一次运行起生效；命令替换了自己时会明说，再跑一次就能收到新版更新器新增的路径。若项目的更新脚本比这条改动还早——它的 `Updated:` 那一行里没有 `execs/update.sh`——需要先手动刷新一次，这个循环才转得起来：
+更新脚本自己也在更新范围内，于是它同步的清单会跟着上游长，而不是停在你项目创建时的那一份——斜杠命令和 Pi 的那几个扩展能到达更早创建的项目，靠的就是这一条。非 `--diff` 更新替换 `execs/update.sh` 时会先原子改名并自动以新版本重入一次（`STAR_UPDATE_REEXEC=1`），让新版更新器新增的路径在同一次运行中到位。若项目的更新脚本比这条改动还早——它的 `Updated:` 那一行里没有 `execs/update.sh`——需要先手动刷新一次，这个循环才转得起来：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/wanghao9610/STAR/main/execs/update.sh -o execs/update.sh
 ```
 
-命令的通用形式有三种：`bash execs/update.sh [--diff] [ref] [--harnesses LIST] [--skill NAME] [--force]`、`bash execs/update.sh [ref] [--harnesses LIST] --adopt`，以及离线运行的 `bash execs/configure.sh`：
+命令的通用形式有三种：`bash execs/update.sh [--diff|--dry-run] [ref | --ref REF] [--harnesses LIST] [--skill NAME] [--force] [--prune-retired]`、`bash execs/update.sh [ref | --ref REF] [--harnesses LIST] --adopt`，以及离线运行的 `bash execs/configure.sh`：
 
 ```bash
 bash execs/update.sh --diff
@@ -528,13 +529,14 @@ bash execs/update.sh --skill star-flow-status
 bash execs/configure.sh
 ```
 
-- `--diff` 不改动任何文件地预览更新，有可更新内容时以 `2` 退出，完全一致时以 `0` 退出，出错时以 `1` 退出——脚本因此能区分“有更新”与“检查本身失败”。
-- `ref` 把更新固定到某个 tag 或分支。
+- `--diff`（别名 `--dry-run`）不改动任何文件地预览更新，有可更新内容时以 `2` 退出，完全一致时以 `0` 退出，出错时以 `1` 退出——脚本因此能区分“有更新”与“检查本身失败”。
+- `ref`（位置参数或 `--ref REF`）把更新固定到某个 tag、分支或 7–40 位 commit SHA。
 - 如果固定的 ref 早于 `.dsh/commands/` 或 `.kimi-code/plugins/`，普通更新与 `--adopt` 都会报告并跳过这个尚不存在的可选包；缺少其他必需路径仍会中止。
 - `--harnesses LIST` 把这一次运行限定在点名的那几棵树上——`claude,pi`、`all` 或 `none`——仅对本次覆盖 `STAR_HARNESSES`。删掉 `.agents/skills/`、`.agents/scripts/` 或 `.agents/commands/` 会被下一次运行装回来，宿主树则不会。名称不认识时命令会停止，并列出九个有效名称。
-- `--skill NAME` 只更新共享根目录与其余六个宿主 skill 目录中的这一个 skill——收窄过的话就是剩下的那几个目录；选中相应宿主时，还包括 Codex 的单 skill 清单，以及 † skill 在 `.devin/skills/` 下的 Devin 包装——不动工作流规约和溯源钩子。名称无效、或本次范围内的上游 skill 目录中有任何一处缺少它，命令会停止且不覆盖任何文件。
+- `--skill NAME` 只更新共享根目录与其余六个宿主 skill 目录中的这一个 skill——收窄过的话就是剩下的那几个目录；选中相应宿主时，还包括 Codex 的单 skill 清单，以及 † skill 在 `.devin/skills/` 下的 Devin 包装——不动 `AGENTS.md`、工作流规约和溯源钩子。名称无效、或本次范围内的上游 skill 目录中有任何一处缺少它，命令会停止且不覆盖任何文件。
 - `bash execs/configure.sh` 离线同步模型配置；普通更新也会在同步文件后调用它。模型池注册使用 `bash execs/configure.sh --kimi-pool`，宿主差异见[适配说明](docs/mds/star-workflow/research-workflow-conventions.md#13-harness-adapters)。
-- `--force` 更新同样这批路径，但解除两处拦截：这些路径下的未提交改动直接被覆盖而不再中止命令，保留下来的 `AGENTS.md`（含 `.cursor/rules/agent-instructions.mdc`）、钩子注册配置（`HOOK_CONFIGS`）与项目配置（`PROJECT_CONFIGS`）也改为覆盖而不再保留。它不扩大范围——上游没有的文件依旧原样保留，你自己放在这些目录下的 skill 和文档不会丢。
+- `--force` 更新同样这批路径，但解除两处拦截：这些路径下的未提交改动直接被覆盖而不再中止命令，保留下来的钩子注册配置（`HOOK_CONFIGS`）与项目配置（`PROJECT_CONFIGS`）也改为覆盖而不再保留。它不扩大范围——上游没有的文件依旧原样保留，你自己放在这些目录下的 skill 和文档不会丢。
+- `--prune-retired` 删除目标上游 ref 中已不存在的已知退役 STAR 产物（未传入时仅报告而不删除）。
 
 `bash execs/update.sh --help` 里有完整的用法摘要——选项变了它也跟着变，不会过期。
 

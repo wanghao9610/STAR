@@ -11,6 +11,7 @@ FORCE=false
 PRUNE_RETIRED=false
 HARNESSES_ARG=""
 CODEX_HOOKS_CHANGED=false
+CODEX_PLUGINS_STATE=""
 KIMI_HOOKS_CHANGED=false
 KIMI_PLUGINS_CHANGED=false
 DSH_HOOKS_CHANGED=false
@@ -35,8 +36,8 @@ SKILL_ROOTS=(
     ".qwen/skills"
 )
 
-# STAR-owned session hook assets — model-id provenance and the project-memory
-# index; overwritten on update like skills.
+# STAR-owned session hook assets — model-id provenance, project memory, commit
+# guard, involve gate, and bash gate; overwritten on update like skills.
 HOOK_TREES=(
     ".claude/hooks"
     ".codex/hooks"
@@ -51,12 +52,8 @@ HOOK_TREES=(
     ".qwen/hooks"
 )
 # Capability extensions vendored from pi's own examples/extensions (MIT), plus the
-# roster star_subagent dispatches to. Pi's core ships no sub-agents, no plan mode and
-# no structured question tool; these supply all three, and every name they claim is
-# prefixed, since pi refuses to start when two extensions claim one tool or flag name
-# and these same examples are commonly installed user-level. STAR-owned and
-# overwritten on update like skills — a project's own extensions sit beside them and
-# an update keeps those.
+# roster star_subagent dispatches to. STAR-owned and overwritten on update like
+# skills — a project's own extensions sit beside them and an update keeps those.
 EXTENSION_TREES=(
     ".pi/agents"
     ".pi/extensions/star-plan-mode"
@@ -64,10 +61,8 @@ EXTENSION_TREES=(
 )
 # Claude Code, Cursor, Devin and Qwen load named subagents from their project trees.
 # These dispatch roles (three per tree; Devin adds two read-only profiles) are
-# STAR-owned like Pi's roster: a model or depth stamp can
-# change their frontmatter, but a normal update replaces their prompt bodies from
-# upstream. Claude Code's copies are what give a delegate a thinking depth of its
-# own: the depth is frontmatter, so naming one per dispatch means naming the agent.
+# STAR-owned like Pi's roster: configure.sh stamps their frontmatter from .env
+# after an ordinary update replaces their prompt bodies from upstream.
 MODEL_AGENT_TREES=(
     ".claude/agents"
     ".cursor/agents"
@@ -85,48 +80,31 @@ EXTENSION_FILES=(
     ".pi/extensions/star-permission-gate.ts"
     ".pi/extensions/star-questionnaire.ts"
 )
+# Non-registration hook companion files overwritten on update.
 HOOK_FILES=(
-    # DSH reads its hook table through the Claude Code bridge, and the row that
-    # loads that bridge lives in the machine's own $DSH_HOME. Both files here are
-    # STAR's alone — the table and the reference copy of that row — so neither
-    # holds project settings to preserve, and both are overwritten on update.
-    ".dsh/hooks.json"
     ".dsh/cordis.patch.yml"
     ".kimi-code/hooks.example.toml"
 )
 # Hook registration configs a project may have extended with its own settings;
-# installed only when missing, never overwritten.
+# installed when missing, kept on ordinary updates (with structural JSON AST
+# drift checks), and overwritten only with --force.
 HOOK_CONFIGS=(
     ".agents/hooks.json"
     ".claude/settings.json"
     ".codex/hooks.json"
     ".cursor/hooks.json"
     ".devin/hooks.v1.json"
+    ".dsh/hooks.json"
     ".qwen/settings.json"
 )
-# Project config that is not a hook registration, installed on the same terms.
-# .pi/settings.json keeps Pi's skill discovery off .agents/skills: Pi scans both
-# roots, and while .pi/skills always wins the name collision — it is loaded first
-# — the loser is still reported on every start. Excluding it silences that and
-# leaves the shared root alone for the agents that read it as their own — Codex
-# has no other, and any agent following the AGENTS.md convention finds it there.
-#
-# .agents/skills.json registers .agy/skills with Antigravity,
-# which reads skills only from .agents/skills and the folders this file lists. The
-# two wrappers there give it /star and /star-auto; keeping them out of
-# .agents/skills keeps every other harness that scans that root from loading them.
-#
-# .devin/config.json keeps Devin's compatibility imports off the other harness
-# trees: without it Devin also reads .claude/skills, .codex/skills and
-# .claude/settings.json, surfacing duplicate skills and double-firing the
-# SessionStart hooks .devin/hooks.v1.json registers its own copy of.
+# Project configs that are not hook registrations, installed on the same terms.
 PROJECT_CONFIGS=(
     ".pi/settings.json"
     ".agents/skills.json"
     ".devin/config.json"
     ".cursorignore"
 )
-# Everything installed when missing and never overwritten, whichever kind it is.
+# Everything installed when missing and never overwritten unless --force is passed.
 INSTALL_CONFIGS=(
     "${HOOK_CONFIGS[@]}"
     "${PROJECT_CONFIGS[@]}"
@@ -147,14 +125,6 @@ RETIRED_STAR_PATHS=(
     "docs/mds/star-workflow/human-writing-guide.md"
     "docs/mds/star-workflow/research-workflow-conventions.zh-CN.md"
     "AGENTS.zh-CN.md"
-)
-# The agent instructions. agent-instructions.mdc is the AGENTS.md body verbatim,
-# so they belong to the project together. Handled like the configs above — a
-# project that has written its own keeps them, and one that has none gets them
-# from upstream.
-INSTRUCTION_FILES=(
-    "AGENTS.md"
-    ".cursor/rules/agent-instructions.mdc"
 )
 # Paths introduced after the harness trees they belong to. A pinned older ref
 # may legitimately omit them; both update and adopt skip those paths while
@@ -182,9 +152,7 @@ is_optional_path() {
     esac
     return 1
 }
-# The harness trees --harnesses and STAR_HARNESSES name, one entry per agent harness. Which paths
-# belong to which is decided by path_harness below, not by a list here, so a path added
-# upstream reaches the right tree without being registered anywhere.
+# The harness trees --harnesses and STAR_HARNESSES name, one entry per agent harness.
 ALL_HARNESSES=(agy claude codex cursor devin dsh kimi pi qwen)
 
 log() {
@@ -194,6 +162,13 @@ log() {
 fail() {
     printf '[STAR update] ERROR: %s\n' "$*" >&2
     exit 1
+}
+
+trim_ws() {
+    local s="$1"
+    s="${s#"${s%%[![:space:]]*}"}"
+    s="${s%"${s##*[![:space:]]}"}"
+    printf '%s' "${s}"
 }
 
 # Keep Codex's repo marketplace at the path its host discovers while leaving
@@ -218,19 +193,7 @@ link_codex_marketplace() {
 }
 
 # Which harness tree a path belongs to, empty when it belongs to none and every run
-# therefore covers it. .agents belongs to none on purpose, except for Codex's
-# single marketplace discovery file: it is where the AGENTS.md convention puts
-# skills, so every agent that follows the convention reads it — Codex has no
-# other project root, Cursor scans it natively, Pi and DSH read it beside their
-# own — and a project that has it can be handed to a harness STAR ships no tree
-# for at all. It is part of the shared skeleton now, updated whichever trees
-# --harnesses names, and updated first. .codex stays Codex's: its hooks,
-# per-skill manifests, and plugins. Four paths sit outside their harness's own
-# directory and are listed here by name: .cursorignore (Cursor), .agents/hooks.json
-# and .agents/skills.json (Antigravity, whose tree is .agy/) and
-# .agents/plugins/marketplace.json (Codex). Every other path starts with its
-# harness's own directory, so one added upstream is classified without being
-# listed here.
+# therefore covers it.
 path_harness() { # $1 = path relative to the project root
     case "$1" in
         .agents/hooks.json|.agents/skills.json|.agy/*|.gemini/antigravity-cli|.gemini/antigravity-cli/*) printf 'agy' ;;
@@ -241,7 +204,7 @@ path_harness() { # $1 = path relative to the project root
         .agents/*)               printf '' ;;
         .claude/*)               printf 'claude' ;;
         .cursor/*|.cursorignore) printf 'cursor' ;;
-        .devin/*)               printf 'devin' ;;
+        .devin/*)                printf 'devin' ;;
         .dsh/*)                  printf 'dsh' ;;
         .kimi-code/*)            printf 'kimi' ;;
         .pi/*)                   printf 'pi' ;;
@@ -249,13 +212,10 @@ path_harness() { # $1 = path relative to the project root
     esac
 }
 
-# The directories a harness owns, for the sparse checkout below — path_harness read the
-# other way round, and kept beside it so the two are edited together. A directory
-# missing here is a path the checkout does not have, which stops the command.
+# The directories a harness owns, for the sparse checkout below — path_harness read
+# the other way round, kept beside it so the two are edited together.
 harness_dirs() { # $1 = harness name
     case "$1" in
-        # .agents is not here: it is in the unconditional sparse set below,
-        # because every run syncs it.
         agy)    printf '.agy' ;;
         codex)  printf '.codex' ;;
         claude) printf '.claude' ;;
@@ -307,17 +267,29 @@ config_kind() { # $1 = config path (relative or absolute)
     printf 'project config'
 }
 
+star_update_json_helper() {
+    if [[ -r "${SOURCE_DIR:-}/.agents/scripts/json.sh" ]]; then
+        printf '%s' "${SOURCE_DIR}/.agents/scripts/json.sh"
+    elif [[ -r "${ROOT_DIR}/.agents/scripts/json.sh" ]]; then
+        printf '%s' "${ROOT_DIR}/.agents/scripts/json.sh"
+    fi
+}
+
+run_json_eval() { # $1 = json file, $2 = awk program
+    local file="$1" prog="$2" helper
+    helper="$(star_update_json_helper)"
+    [[ -n "${helper}" ]] || return 2
+    (
+        # shellcheck disable=SC1090
+        source "${helper}"
+        star_json_eval "${prog}" < "${file}" 2>/dev/null
+    )
+}
+
 # Grep-based fallback used only when a kept hook registration config cannot be
 # parsed as JSON (for example, local JSONC comments or an older ref lacking
 # .agents/scripts/json.sh). Valid JSON configs are compared structurally by
 # star_hook_drift() below.
-#
-# Pi and DSH have no row here on purpose. Pi registers hooks in code
-# (.pi/extensions/star-hooks/index.ts) and DSH in a STAR-owned table (.dsh/hooks.json),
-# both in HOOK_FILES above, which an update always replaces — so no kept file can
-# fall behind. Neither carries an involve gate: that hook answers the permission
-# prompt before a file edit, and neither raises one — Pi ships no prompts at all,
-# and DSH's default workspace-write sandbox lets an in-project edit run unasked.
 missing_hooks() { # $1 = registration config path
     local entry is_hook_config=false
     for entry in "${HOOK_CONFIGS[@]}"; do
@@ -347,19 +319,28 @@ missing_hooks() { # $1 = registration config path
 }
 
 # A kept .claude/settings.json or .qwen/settings.json can register every hook
-# and still lack the allow rule for the command the provenance hook hands a
-# delegate. A delegate cannot answer a permission prompt, so that command is
-# denied and the delegate records "unrecorded". A missing permission is not a
-# missing hook, so it gets a note of its own.
+# and still lack the allow rule for the model-id resolver a delegate runs.
 note_resolver_rule() { # $1 = config path relative to the project root
-    local rule=""
+    local rule="" rc=0
     case "$1" in
         .claude/settings.json) rule='Bash(bash .claude/hooks/star_model_id.sh --resolve:*)' ;;
         .qwen/settings.json)   rule='Bash(bash .qwen/hooks/star_model_id.sh --resolve *)' ;;
         *) return 0 ;;
     esac
     [[ -e "${ROOT_DIR}/$1" ]] || return 0
-    grep -q 'star_model_id\.sh --resolve' "${ROOT_DIR}/$1" 2>/dev/null && return 0
+    run_json_eval "${ROOT_DIR}/$1" '
+        arr = at(r, "permissions.allow")
+        if (type(arr) != "array") exit 1
+        for (i = 0; i < size(arr); i++) {
+            if (index(val(get(arr, i)), "star_model_id.sh --resolve")) exit 0
+        }
+        exit 1
+    ' >/dev/null || rc=$?
+    if (( rc == 0 )); then
+        return 0
+    elif (( rc == 2 )); then
+        grep -q 'star_model_id\.sh --resolve' "${ROOT_DIR}/$1" 2>/dev/null && return 0
+    fi
     log "NOTE: $1 does not allow the model-id resolver, so a delegate's model_id reads unrecorded."
     log "      Copy \"${rule}\" from upstream $1 into its permissions.allow."
 }
@@ -369,11 +350,25 @@ note_resolver_rule() { # $1 = config path relative to the project root
 # slash commands in Pi.
 note_pi_settings() { # $1 = config path relative to the project root
     [[ "$1" == ".pi/settings.json" && -e "${ROOT_DIR}/$1" ]] || return 0
-    local missing=""
-    grep -qF '!**/.agents/skills/**' "${ROOT_DIR}/$1" 2>/dev/null || \
-        missing='skills exclusion ("!**/.agents/skills/**")'
-    grep -qE '"enableSkillCommands"[[:space:]]*:[[:space:]]*false' "${ROOT_DIR}/$1" 2>/dev/null || \
-        missing="${missing:+${missing} and }\"enableSkillCommands\": false"
+    local out="" missing="" has_excl=0 has_disable=0
+    if out="$(run_json_eval "${ROOT_DIR}/$1" '
+        excl = 0
+        sk = get(r, "skills")
+        if (type(sk) == "array") {
+            for (i = 0; i < size(sk); i++) {
+                if (val(get(sk, i)) == "!**/.agents/skills/**") { excl = 1; break }
+            }
+        }
+        dis = (field(r, "enableSkillCommands") == "false") ? 1 : 0
+        printf "%d\t%d\n", excl, dis
+    ')"; then
+        IFS=$'\t' read -r has_excl has_disable <<< "${out}"
+    else
+        grep -qF '!**/.agents/skills/**' "${ROOT_DIR}/$1" 2>/dev/null && has_excl=1
+        grep -qE '"enableSkillCommands"[[:space:]]*:[[:space:]]*false' "${ROOT_DIR}/$1" 2>/dev/null && has_disable=1
+    fi
+    (( has_excl == 1 )) || missing='skills exclusion ("!**/.agents/skills/**")'
+    (( has_disable == 1 )) || missing="${missing:+${missing} and }\"enableSkillCommands\": false"
     [[ -n "${missing}" ]] || return 0
     log "NOTE: $1 was kept and is missing ${missing}."
     log "      Merge those entries from upstream $1 to avoid duplicate skill discovery and command collisions in Pi."
@@ -383,35 +378,62 @@ note_pi_settings() { # $1 = config path relative to the project root
 # Antigravity without /star and /star-auto, and nothing else reports it.
 note_agy_skills() { # $1 = config path relative to the project root
     [[ "$1" == ".agents/skills.json" && -e "${ROOT_DIR}/$1" ]] || return 0
-    if grep -qF '.gemini/antigravity-cli/skills' "${ROOT_DIR}/$1" 2>/dev/null; then
+    local out="" has_old=0 has_new=0
+    if out="$(run_json_eval "${ROOT_DIR}/$1" '
+        old = 0; cur = 0
+        entries = get(r, "entries")
+        if (type(entries) == "array") {
+            for (i = 0; i < size(entries); i++) {
+                p = field(get(entries, i), "path")
+                if (p == ".gemini/antigravity-cli/skills") old = 1
+                if (p == ".agy/skills") cur = 1
+            }
+        }
+        printf "%d\t%d\n", old, cur
+    ')"; then
+        IFS=$'\t' read -r has_old has_new <<< "${out}"
+    else
+        grep -qF '.gemini/antigravity-cli/skills' "${ROOT_DIR}/$1" 2>/dev/null && has_old=1
+        grep -qF '.agy/skills' "${ROOT_DIR}/$1" 2>/dev/null && has_new=1
+    fi
+    if (( has_old == 1 )); then
         log "NOTE: $1 was kept and still registers the old .gemini/antigravity-cli/skills wrappers."
         log "      Replace that entry with {\"path\": \".agy/skills\"}, as upstream $1 does, then delete .gemini/antigravity-cli/."
         return 0
     fi
-    grep -qF '.agy/skills' "${ROOT_DIR}/$1" 2>/dev/null && return 0
+    (( has_new == 1 )) && return 0
     log "NOTE: $1 was kept and does not list .agy/skills, so Antigravity has no /star or /star-auto."
     log "      Add {\"path\": \".agy/skills\"} to its entries, as upstream $1 does."
 }
 
-# A kept .devin/config.json that does not turn the compatibility imports off
-# leaves Devin reading .claude/skills beside .agents/skills, firing the
-# .claude/settings.json SessionStart hooks beside .devin/hooks.v1.json's, and
-# applying .cursor/rules/skill-roots.mdc, which points it at .cursor/skills —
-# duplicate skills, the memory index injected twice, and a wrong skill root.
+# A kept .devin/config.json that does not turn compatibility imports off leaves
+# Devin reading .claude/.codex/.cursor beside .devin and .agents.
 note_devin_imports() { # $1 = config path relative to the project root
     [[ "$1" == ".devin/config.json" && -e "${ROOT_DIR}/$1" ]] || return 0
-    local key off=true
-    grep -qF '"read_config_from"' "${ROOT_DIR}/$1" 2>/dev/null || off=false
-    for key in claude codex cursor; do
-        grep -q "\"${key}\"[[:space:]]*:[[:space:]]*false" "${ROOT_DIR}/$1" 2>/dev/null || off=false
-    done
-    [[ "${off}" == true ]] && return 0
+    local key rc=0 off=true
+    run_json_eval "${ROOT_DIR}/$1" '
+        rcf = get(r, "read_config_from")
+        if (type(rcf) != "object") exit 1
+        if (field(rcf, "claude") != "false") exit 1
+        if (field(rcf, "codex") != "false") exit 1
+        if (field(rcf, "cursor") != "false") exit 1
+        exit 0
+    ' >/dev/null || rc=$?
+    if (( rc == 0 )); then
+        return 0
+    elif (( rc == 2 )); then
+        grep -qF '"read_config_from"' "${ROOT_DIR}/$1" 2>/dev/null || off=false
+        for key in claude codex cursor; do
+            grep -q "\"${key}\"[[:space:]]*:[[:space:]]*false" "${ROOT_DIR}/$1" 2>/dev/null || off=false
+        done
+        [[ "${off}" == true ]] && return 0
+    fi
     log "NOTE: $1 was kept and does not disable all of Devin's claude, codex and cursor imports."
     log "      Add the read_config_from entries from upstream $1, or the .claude/ tree's hooks and skills run beside .devin's."
 }
 
-# Structural comparison of STAR hook registrations in any of the 6 kept
-# HOOK_CONFIGS against upstream's canonical registrations. Emits one
+# Structural comparison of STAR hook registrations in all 7 kept HOOK_CONFIGS
+# against upstream's canonical registrations. Emits one
 # "<label> (missing | outdated registration | duplicate or stale entry)" per
 # line, nothing when all STAR entries match (preserving custom project hooks
 # and formatting), and exits nonzero when either file does not parse.
@@ -419,96 +441,101 @@ note_devin_imports() { # $1 = config path relative to the project root
 #   0 = top-level events object (.devin/hooks.v1.json)
 #   1 = top-level named groups, each holding events (.agents/hooks.json)
 #   2 = top-level "hooks" wrapper holding events (.claude/settings.json,
-#       .codex/hooks.json, .cursor/hooks.json, .qwen/settings.json)
+#       .codex/hooks.json, .cursor/hooks.json, .dsh/hooks.json, .qwen/settings.json)
 # $3 = extended regex the command must contain to count as STAR's.
 star_hook_drift() { # $1 = config path, $2 = layout (0|1|2), $3 = command regex
-    source "${SOURCE_DIR}/.agents/scripts/json.sh" 2>/dev/null && \
-    star_json_awk '
-        function hook(ev, matcher, hk, want,    cmd, s, rec, k) {
-            cmd = field(hk, "command")
-            if (!match(cmd, a(3))) return
-            if (!match(cmd, /star_[A-Za-z_]+\.sh/)) return
-            s = substr(cmd, RSTART, RLENGTH)
-            rec = ev "\t" json(matcher) "\t" json(get(hk, "type")) "\t" json(get(hk, "timeout")) "\t" json(get(hk, "command"))
-            if (want == "count") {
-                script_events[s]++
-                if (!((s, ev) in exp_ev)) {
-                    exp_ev[s, ev] = rec
-                    exp_ev_order[++nev] = s SUBSEP ev
-                }
-            } else if (want == "local") {
-                # A hook command naming a star_-looking script the upstream file
-                # does not register belongs to the project.
-                if (!(s in script_events)) return
-                if (script_events[s] == 1) {
-                    k = s
-                } else {
-                    k = s " [" ev "]"
-                    if (!(k in canon)) {
+    local helper
+    helper="$(star_update_json_helper)"
+    [[ -n "${helper}" ]] || return 2
+    (
+        # shellcheck disable=SC1090
+        source "${helper}" 2>/dev/null && \
+        star_json_awk '
+            function hook(ev, matcher, hk, want,    cmd, s, rec, k) {
+                cmd = field(hk, "command")
+                if (!match(cmd, a(3))) return
+                if (!match(cmd, /star_[A-Za-z_]+\.sh/)) return
+                s = substr(cmd, RSTART, RLENGTH)
+                rec = ev "\t" json(matcher) "\t" json(get(hk, "type")) "\t" json(get(hk, "timeout")) "\t" json(get(hk, "command"))
+                if (want == "count") {
+                    script_events[s]++
+                    if (!((s, ev) in exp_ev)) {
+                        exp_ev[s, ev] = rec
+                        exp_ev_order[++nev] = s SUBSEP ev
+                    }
+                } else if (want == "local") {
+                    # A hook command naming a star_-looking script the upstream file
+                    # does not register belongs to the project.
+                    if (!(s in script_events)) return
+                    if (script_events[s] == 1) {
+                        k = s
+                    } else {
+                        k = s " [" ev "]"
+                        if (!(k in canon)) {
+                            if (!(k in bad)) { bad[k] = 1; badlist[++nb] = k }
+                            desc[k] = "duplicate or stale entry"
+                            return
+                        }
+                    }
+                    seen[k]++
+                    if (seen[k] > 1) {
                         if (!(k in bad)) { bad[k] = 1; badlist[++nb] = k }
                         desc[k] = "duplicate or stale entry"
-                        return
-                    }
-                }
-                seen[k]++
-                if (seen[k] > 1) {
-                    if (!(k in bad)) { bad[k] = 1; badlist[++nb] = k }
-                    desc[k] = "duplicate or stale entry"
-                } else if (rec != canon[k]) {
-                    if (!(k in bad)) { bad[k] = 1; badlist[++nb] = k }
-                    desc[k] = "outdated registration"
-                }
-            }
-        }
-        function events(root, want,    e, ev, arr, i, entry, h, j) {
-            for (e = 1; e <= size(root); e++) {
-                ev = keys[root, e]; arr = get(root, ev)
-                if (type(arr) != "array") continue
-                for (i = 0; i < size(arr); i++) {
-                    entry = get(arr, i); h = get(entry, "hooks")
-                    if (type(h) == "array") {
-                        for (j = 0; j < size(h); j++) hook(ev, get(entry, "matcher"), get(h, j), want)
-                    } else if (has(entry, "command")) {
-                        hook(ev, 0, entry, want)
+                    } else if (rec != canon[k]) {
+                        if (!(k in bad)) { bad[k] = 1; badlist[++nb] = k }
+                        desc[k] = "outdated registration"
                     }
                 }
             }
-        }
-        function registrations(root, want,    g, hroot) {
-            if (a(2) == "1") {
-                for (g = 1; g <= size(root); g++) if (type(get(root, keys[root, g])) == "object") events(get(root, keys[root, g]), want)
-                return
+            function events(root, want,    e, ev, arr, i, entry, h, j) {
+                for (e = 1; e <= size(root); e++) {
+                    ev = keys[root, e]; arr = get(root, ev)
+                    if (type(arr) != "array") continue
+                    for (i = 0; i < size(arr); i++) {
+                        entry = get(arr, i); h = get(entry, "hooks")
+                        if (type(h) == "array") {
+                            for (j = 0; j < size(h); j++) hook(ev, get(entry, "matcher"), get(h, j), want)
+                        } else if (has(entry, "command")) {
+                            hook(ev, 0, entry, want)
+                        }
+                    }
+                }
             }
-            if (a(2) == "2") {
-                if (!has(root, "hooks")) {
-                    if (want == "count") exit 2
+            function registrations(root, want,    g, hroot) {
+                if (a(2) == "1") {
+                    for (g = 1; g <= size(root); g++) if (type(get(root, keys[root, g])) == "object") events(get(root, keys[root, g]), want)
                     return
                 }
-                hroot = get(root, "hooks")
-                if (type(hroot) != "object") exit 2
-                events(hroot, want)
-                return
+                if (a(2) == "2") {
+                    if (!has(root, "hooks")) {
+                        if (want == "count") exit 2
+                        return
+                    }
+                    hroot = get(root, "hooks")
+                    if (type(hroot) != "object") exit 2
+                    events(hroot, want)
+                    return
+                }
+                events(root, want)
             }
-            events(root, want)
-        }
-        END {
-            r = document()
-            expected = parse(a(1))
-            if (type(r) != "object" || type(expected) != "object") exit 2
-            registrations(expected, "count")
-            for (idx = 1; idx <= nev; idx++) {
-                split(exp_ev_order[idx], pair, SUBSEP)
-                s = pair[1]; ev = pair[2]
-                k = (script_events[s] == 1) ? s : (s " [" ev "]")
-                canon[k] = exp_ev[s, ev]
-            }
-            registrations(r, "local")
-            for (k in canon) if (!(k in seen) && !(k in bad)) { bad[k] = 1; badlist[++nb] = k; desc[k] = "missing" }
-            # Deterministic order for a handful of registration labels.
-            for (x = 1; x <= nb; x++) for (y = x + 1; y <= nb; y++) if (badlist[y] < badlist[x]) { t = badlist[x]; badlist[x] = badlist[y]; badlist[y] = t }
-            for (x = 1; x <= nb; x++) print badlist[x] " (" desc[badlist[x]] ")"
-        }' \
-        "$(cat "${SOURCE_DIR}/$1")" "$2" "$3" < "${ROOT_DIR}/$1" 2>/dev/null
+            END {
+                r = document()
+                expected = parse(a(1))
+                if (type(r) != "object" || type(expected) != "object") exit 2
+                registrations(expected, "count")
+                for (idx = 1; idx <= nev; idx++) {
+                    split(exp_ev_order[idx], pair, SUBSEP)
+                    s = pair[1]; ev = pair[2]
+                    k = (script_events[s] == 1) ? s : (s " [" ev "]")
+                    canon[k] = exp_ev[s, ev]
+                }
+                registrations(r, "local")
+                for (k in canon) if (!(k in seen) && !(k in bad)) { bad[k] = 1; badlist[++nb] = k; desc[k] = "missing" }
+                for (x = 1; x <= nb; x++) for (y = x + 1; y <= nb; y++) if (badlist[y] < badlist[x]) { t = badlist[x]; badlist[x] = badlist[y]; badlist[y] = t }
+                for (x = 1; x <= nb; x++) print badlist[x] " (" desc[badlist[x]] ")"
+            }' \
+            "$(cat "${SOURCE_DIR}/$1")" "$2" "$3" < "${ROOT_DIR}/$1" 2>/dev/null
+    )
 }
 
 note_hook_drift() { # $1 = config path relative to the project root
@@ -519,6 +546,7 @@ note_hook_drift() { # $1 = config path relative to the project root
         .claude/settings.json) layout=2; regex='\.claude/hooks/' ;;
         .codex/hooks.json)     layout=2; regex='\.codex/hooks/' ;;
         .cursor/hooks.json)    layout=2; regex='\.cursor/hooks/' ;;
+        .dsh/hooks.json)       layout=2; regex='\.dsh/hooks/' ;;
         .qwen/settings.json)   layout=2; regex='\.qwen/hooks/' ;;
         *) return 0 ;;
     esac
@@ -590,6 +618,16 @@ detect_retired_paths() {
     done
 }
 
+is_retired_match() { # $1 = relative path; true if covered by FOUND_RETIRED
+    local p="$1" r
+    for r in ${FOUND_RETIRED[@]+"${FOUND_RETIRED[@]}"}; do
+        if [[ "${p}" == "${r}" || "${p}" == "${r}/"* ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 source_tree_differs() { # $@ = relative paths in SOURCE_DIR; returns 0 if any file is new or differs in ROOT_DIR
     local p rel
     for p in "$@"; do
@@ -611,6 +649,13 @@ emit_harness_post_notices() {
         log "      Run /hooks in the Codex CLI and approve them — re-approve whenever a hook changes."
         log "      Until then model_id stays unrecorded in every report, with nothing to see."
     fi
+    if [[ "${CODEX_PLUGINS_STATE}" == "new" ]]; then
+        log "NOTE: .codex/plugins/star arrived."
+        log "      In Codex CLI, run 'codex plugin marketplace add .' then 'codex plugin add star@star', and start a new session."
+    elif [[ "${CODEX_PLUGINS_STATE}" == "changed" ]]; then
+        log "NOTE: .codex/plugins/star changed."
+        log "      Codex runs the copy made at install: run 'codex plugin remove star@star' then 'codex plugin add star@star', and start a new session."
+    fi
     if [[ "${KIMI_HOOKS_CHANGED}" == true ]]; then
         log "NOTE: Kimi Code hooks were installed or updated (.kimi-code/hooks/)."
         log "      Run 'bash .kimi-code/hooks/install.sh' to register or refresh STAR's global hooks in ~/.kimi-code/config.toml."
@@ -631,80 +676,63 @@ emit_harness_post_notices() {
 
 usage() {
     cat <<'EOF'
-Usage: bash execs/update.sh [ref] [--harnesses LIST] [--skill NAME] [--force] [--prune-retired]
-       bash execs/update.sh --diff|--dry-run [ref] [--harnesses LIST] [--skill NAME] [--force] [--prune-retired]
-       bash update.sh [ref] [--harnesses LIST] --adopt
+Usage: bash execs/update.sh [REF | --ref REF] [--harnesses LIST] [--skill NAME] [--force] [--prune-retired]
+       bash execs/update.sh --diff|--dry-run [REF | --ref REF] [--harnesses LIST] [--skill NAME] [--force] [--prune-retired]
+       bash update.sh [REF | --ref REF] [--harnesses LIST] --adopt
 
-Overwrite STAR-managed skills, the Codex $star plugin, session hooks (model-id provenance, project
-memory), the slash commands each harness tree defines, the research workflow conventions, the stock
-experiment launcher execs/run.sh, and this script itself with files from upstream. Every
-local-only file, the project's own included, is kept.
-The default ref is main; a branch or tag may be supplied instead. By default all of them are
-updated, so local edits to execs/run.sh are replaced along with everything else; the experiment
-scripts run.sh launches, under execs/scpts/, are the project's own and are never touched.
-This script is in that set so a project keeps receiving paths added upstream after it was created:
-an updater that never replaced itself would keep updating the path list it shipped with. When a
-non-diff update replaces this script, it automatically re-execs itself once (guarded by
-STAR_UPDATE_REEXEC=1) so the updated path list takes effect in the same run.
-The agent instructions (AGENTS.md and .cursor/rules/agent-instructions.mdc, which carries its
-body), the hook registration configs (.agents/hooks.json, .claude/settings.json, .codex/hooks.json,
-.cursor/hooks.json, .devin/hooks.v1.json, .qwen/settings.json) and the project configs
-.pi/settings.json, .agents/skills.json, .devin/config.json and .cursorignore are installed only when missing and never overwritten,
-so a project that has written its own keeps them and one that has none gets them. Use --skill
-to update only the named skill across the shared root and the Claude, Cursor, DSH, Kimi, Pi and
-Qwen Code skill directories, plus Codex's per-skill manifest and, for a skill marked † in the
-conventions roster, Devin's user-only wrapper in .devin/skills/.
+Overwrite STAR-managed content — AGENTS.md and .cursor/rules/agent-instructions.mdc,
+all skill trees, .agents/scripts/, router plugins/commands/prompts, session hook scripts,
+the research workflow conventions, execs/run.sh, execs/configure.sh, and this script itself —
+with files from upstream. Every local-only file, the project's own included, is kept (and
+extra/obsolete files under managed paths are reported).
 
---harnesses limits the run to the named harness trees, comma separated: agy, claude, codex, cursor, devin,
-dsh, kimi, pi or qwen — or all, which is the default, or none for the shared skeleton by itself. A
-tree left out is not touched at all: not installed, not updated, and never deleted, so a project
-keeps whatever it already has there. Without the flag the list comes from STAR_HARNESSES
-(environment first, then .env), and from every harness when that is unset too. The shared paths —
-.agents/skills, .agents/scripts, .agents/commands, the workflow conventions,
-execs/run.sh, execs/configure.sh and this script — are updated whichever trees are selected
-(AGENTS.md is installed when missing, never overwritten), and .agents/skills is written first. It is in that list rather
-than behind codex because it is where the AGENTS.md convention puts skills: every agent that
-follows the convention reads it, so a project has it whatever harness it runs today, including one
-STAR ships no tree for. Deleting it is therefore undone by the next update, unlike a harness tree.
-The generic router packages live under .codex/plugins, .dsh/commands, .kimi-code/plugins,
-.agy/skills and .devin/skills; each is updated only when its harness is selected. Codex's one discovery link under
-.agents/plugins follows the same selection.
+The default ref is main; a branch, tag, or 7–40 hex commit SHA may be supplied (positionally
+or via --ref REF). Existing symlinks whose target already matches upstream bytes and mode are
+left intact without symlink-to-copy churn. When a non-diff update replaces this script, it
+replaces itself atomically and re-execs itself once (guarded by STAR_UPDATE_REEXEC=1) so the
+updated path list takes effect in the same run.
 
---diff (alias --dry-run) previews an update without changing anything: it lists upstream files that
-are new or differ from the local copies, retired STAR artifacts still present, and project-local
-files an update would keep. It exits 0 when everything already matches, 2 when an update would
-change files, and 1 on error — so a script can tell "an update is available" from "the check itself
-failed".
+Hook registration configs (.agents/hooks.json, .claude/settings.json, .codex/hooks.json,
+.cursor/hooks.json, .devin/hooks.v1.json, .dsh/hooks.json, .qwen/settings.json) and project
+configs (.pi/settings.json, .agents/skills.json, .devin/config.json, .cursorignore) are
+installed when missing, kept on ordinary updates (with structural JSON AST drift notes), and
+overwritten only when --force is passed. Use --skill to update only one named skill across
+the shared root and selected harness trees (leaving AGENTS.md, conventions, and hook configs
+untouched).
 
---prune-retired removes known retired STAR artifacts (such as .claude/hooks/star_plan_gate.sh,
-.gemini/antigravity-cli, or retired workflow docs) that no longer exist in the target upstream ref.
+--harnesses limits the run to the named harness trees, comma separated: agy, claude, codex,
+cursor, devin, dsh, kimi, pi or qwen — or all (default), or none for the shared skeleton by
+itself. Without the flag the list comes from STAR_HARNESSES (environment first, then .env).
+Shared paths — AGENTS.md, .agents/skills, .agents/scripts, .agents/commands, the workflow
+conventions, execs/run.sh, execs/configure.sh and this script — are updated whichever trees
+are selected.
+
+--diff (alias --dry-run) previews an update without changing anything: exit 0 when everything
+matches, 2 when an update would change files, 1 on error.
+
+--prune-retired removes known retired STAR artifacts absent from the target upstream ref.
 Without it, retired paths are reported without deleting them.
 
---force updates the same paths with both refusals lifted: uncommitted changes under them
-are overwritten instead of stopping the command, and the agent instructions and hook
-registration configs above are overwritten instead of kept. It widens nothing — the path list
-is unchanged, and a file of the project's own that upstream does not have is still left alone.
-Combined with --diff it previews that scope without changing anything.
+--force overwrites uncommitted edits under synced paths and replaces kept hook/project
+configs. Local-only files upstream does not ship are still kept.
 
---adopt installs the STAR skeleton into an already-started project instead of updating one.
-It runs against the current working directory, which must be a git repository root, and
-never overwrites a file that is already there: every existing path is left alone and
-reported. Run /star-proj-adopt afterwards to wire the project up.
+--adopt installs the STAR skeleton into an existing git repository root and never overwrites
+any existing file (including AGENTS.md and .gitignore); run /star-proj-adopt afterwards.
 
-Model configuration is handled by execs/configure.sh. After syncing files, an ordinary
-update calls it to restore the selected harnesses' settings from .env.
+Model configuration is handled by execs/configure.sh. After syncing files, an ordinary update
+calls it to restore the selected harnesses' tier settings from .env.
 
-The upstream repository is STAR_REPOSITORY (environment first, then .env);
+Upstream repository: STAR_REPOSITORY (environment first, then .env);
 default https://github.com/wanghao9610/STAR.git.
 
 Examples:
   bash execs/update.sh
   bash execs/update.sh TAG_OR_BRANCH
+  bash execs/update.sh --ref 0123456789abcdef
   bash execs/update.sh --diff
   bash execs/update.sh --force
+  bash execs/update.sh --prune-retired
   bash execs/update.sh --skill star-plan-coach
-  bash execs/update.sh TAG_OR_BRANCH --skill star-plan-coach
-  bash execs/update.sh --harnesses claude
   bash execs/update.sh --harnesses claude,pi --diff
 
   cd /path/to/my-existing-project
@@ -718,6 +746,19 @@ while (( $# > 0 )); do
         -h|--help)
             usage
             exit 0
+            ;;
+        --ref)
+            shift
+            (( $# > 0 )) || fail "--ref requires a branch, tag, or commit SHA."
+            [[ "${REF_SET}" == false ]] || fail "Only one ref may be supplied."
+            STAR_REF="$1"
+            REF_SET=true
+            ;;
+        --ref=*)
+            [[ "${REF_SET}" == false ]] || fail "Only one ref may be supplied."
+            STAR_REF="${1#*=}"
+            [[ -n "${STAR_REF}" ]] || fail "--ref requires a branch, tag, or commit SHA."
+            REF_SET=true
             ;;
         --skill)
             shift
@@ -766,8 +807,7 @@ while (( $# > 0 )); do
 done
 
 # The project this run targets: --adopt installs into the current directory, every
-# other mode updates the project this script lives in. Its .env supplies the keys
-# resolved here and further down.
+# other mode updates the project this script lives in.
 ENV_DIR="${ROOT_DIR}"
 [[ "${ADOPT}" == false ]] || ENV_DIR="$(pwd -P)"
 
@@ -844,11 +884,16 @@ parse_env_literal() { # $1 = key, $2 = raw value; print a literal without evalua
 }
 
 env_value() { # $1 = key; its last assignment in the target .env, empty when it has none
-    local key="$1" line="" current found=false
+    local key="$1" line="" current found=false first=true
+    local bom
+    bom="$(printf '\357\273\277')"
     [[ -f "${ENV_DIR}/.env" ]] || return 0
     while IFS= read -r current || [[ -n "${current}" ]]; do
         current="${current%$'\r'}"
-        # Indented and `export KEY=` assignments count, as run.sh's `source` reads them.
+        if [[ "${first}" == true ]]; then
+            first=false
+            current="${current#"${bom}"}"
+        fi
         current="${current#"${current%%[![:space:]]*}"}"
         case "${current}" in
             export[[:space:]]*) current="${current#export}"; current="${current#"${current%%[![:space:]]*}"}" ;;
@@ -862,9 +907,7 @@ env_value() { # $1 = key; its last assignment in the target .env, empty when it 
     parse_env_literal "${key}" "${line}"
 }
 
-# Reject malformed effective file values before fetching or writing. Explicit
-# flags and environment variables outrank .env, so their unused file values do
-# not block the requested update.
+# Reject malformed effective file values before fetching or writing.
 if [[ -z "${HARNESSES_ARG}" && -z "${STAR_HARNESSES:-}" ]]; then
     env_value STAR_HARNESSES >/dev/null
 fi
@@ -889,6 +932,7 @@ if [[ -z "${HARNESSES_SPEC}" ]]; then
     HARNESSES_SPEC="$(env_value STAR_HARNESSES)"
     HARNESSES_SOURCE="STAR_HARNESSES in .env"
 fi
+HARNESSES_SPEC="$(trim_ws "${HARNESSES_SPEC}")"
 if [[ -z "${HARNESSES_SPEC}" ]]; then
     HARNESSES_SPEC="all"
     HARNESSES_SOURCE="the default"
@@ -928,8 +972,6 @@ fi
 if [[ "${ADOPT}" == true ]]; then
     [[ -z "${SKILL_NAME}" ]] || fail "--adopt cannot be combined with --skill."
     [[ "${DIFF}" == false ]] || fail "--adopt cannot be combined with --diff/--dry-run."
-    # Adopt's whole contract is that it never touches an existing file, which is
-    # the opposite of what --force and --prune-retired ask for.
     [[ "${FORCE}" == false ]] || fail "--adopt cannot be combined with --force."
     [[ "${PRUNE_RETIRED}" == false ]] || fail "--adopt cannot be combined with --prune-retired."
 
@@ -941,24 +983,14 @@ if [[ "${ADOPT}" == true ]]; then
 
     # Directories merged file by file, and single files, all copy-if-absent.
     ADOPT_TREES=(
-        # The shared root first: every project gets it, whichever harnesses it picks.
         ".agents/skills"
         ".agents/scripts"
         ".agents/commands"
-        # Codex's own half of it — the per-skill manifests .agents/skills links
-        # to upstream — installed with the rest of the Codex tree and only then.
         ".codex/skills"
-        # The Codex-only $star router plugin. Its .agents discovery entry is a
-        # single file in ADOPT_FILES, not a link over the whole directory.
         ".codex/plugins"
-        # Kimi and DSH also need host-owned packages for their generic /star
-        # entry points; installation into the host remains a per-machine step.
         ".dsh/commands"
         ".kimi-code/plugins"
-        # Antigravity's /star and /star-auto wrapper skills, which
-        # .agents/skills.json registers; no install step.
         ".agy/skills"
-        # Devin's same two wrappers, discovered natively under .devin/skills.
         ".devin/skills"
         "${SKILL_ROOTS[@]:1}"
         "${MODEL_AGENT_TREES[@]}"
@@ -987,7 +1019,6 @@ if [[ "${ADOPT}" == true ]]; then
         "${HOOK_FILES[@]}"
         "${INSTALL_CONFIGS[@]}"
     )
-    # Layout directories the workflow expects to exist.
     ADOPT_DIRS=(
         "datas"
         "inits"
@@ -998,12 +1029,16 @@ if [[ "${ADOPT}" == true ]]; then
         "wkdrs"
         "execs/scpts"
     )
-    # The layout directories above belong to no harness and are always created; the
-    # two lists before them lose the trees this run does not cover.
     filter_paths "${ADOPT_TREES[@]}"
     ADOPT_TREES=("${FILTERED[@]}")
     filter_paths "${ADOPT_FILES[@]}"
     ADOPT_FILES=("${FILTERED[@]}")
+
+    SPARSE_PATHS=(docs/mds/star-workflow execs .agents .codex/skills .star/memory)
+    for harness in ${SELECTED_HARNESSES[@]+"${SELECTED_HARNESSES[@]}"}; do
+        read -ra harness_roots <<<"$(harness_dirs "${harness}")"
+        SPARSE_PATHS+=("${harness_roots[@]}")
+    done
 elif [[ -n "${SKILL_NAME}" ]]; then
     [[ "${PRUNE_RETIRED}" == false ]] || fail "--prune-retired cannot be combined with --skill."
     [[ "${SKILL_NAME}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || \
@@ -1013,15 +1048,11 @@ elif [[ -n "${SKILL_NAME}" ]]; then
     for root in "${SKILL_ROOTS[@]}"; do
         SYNC_PATHS+=("${root}/${SKILL_NAME}")
     done
-    # Codex's per-skill manifest; filter_paths below drops it unless codex is selected.
     SYNC_PATHS+=(".codex/skills/${SKILL_NAME}")
-    # Devin's user-only wrapper, present upstream only for a † skill.
     SYNC_PATHS+=(".devin/skills/${SKILL_NAME}")
-    # A skill-only update still needs the named model agent the harness will
-    # dispatch for its complete run or phase.
+    SYNC_PATHS+=(".pi/prompts/${SKILL_NAME}.md")
     SYNC_PATHS+=("${MODEL_AGENT_TREES[@]}")
     SYNC_PATHS+=("${PI_SKILL_RUNTIME_PATHS[@]}" "execs/configure.sh")
-    # These consumers share the review-validity helper even in a skill-only update.
     case "${SKILL_NAME}" in
         star-flow-status|star-plan-executor)
             SYNC_PATHS+=(".agents/skills/star-code-reviewer/scripts") ;;
@@ -1035,6 +1066,13 @@ elif [[ -n "${SKILL_NAME}" ]]; then
     filter_paths "${SYNC_PATHS[@]}"
     SYNC_PATHS=("${FILTERED[@]}")
 
+    SPARSE_PATHS=()
+    for path in "${SYNC_PATHS[@]}"; do
+        case "${path}" in *.sh|*.md) path="${path%/*}" ;; esac
+        SPARSE_PATHS+=("${path}")
+    done
+    SPARSE_PATHS+=(".agents/skills/${SKILL_NAME}" ".codex/skills/${SKILL_NAME}")
+
     if [[ "${DIFF}" == true ]]; then
         log "Diffing skill: ${SKILL_NAME}"
     else
@@ -1042,48 +1080,26 @@ elif [[ -n "${SKILL_NAME}" ]]; then
     fi
 else
     SYNC_PATHS=(
+        # Agent instructions (Q7: overwritten on ordinary update; mirrored to Cursor rule).
+        "AGENTS.md"
+        ".cursor/rules/agent-instructions.mdc"
         # The shared root first: every run syncs it, whichever harnesses were named.
         ".agents/skills"
         ".agents/scripts"
-        # The one neutral /star router every harness-owned command delegates to.
         ".agents/commands"
-        # Codex's own half of it, installed and updated with the Codex tree.
         ".codex/skills"
-        # Codex's $star plugin stays private to its tree. Only the marketplace
-        # file is exposed through the exact .agents path the host discovers.
         ".codex/plugins"
         ".agents/plugins/marketplace.json"
-        # Kimi's /star skill plugin and DSH's /star command bundle stay private
-        # to their own trees and are installed into each host separately.
         ".dsh/commands"
         ".kimi-code/plugins"
-        # Antigravity's /star and /star-auto wrapper skills, registered by
-        # .agents/skills.json (PROJECT_CONFIGS above).
         ".agy/skills"
-        # Devin's /star and /star-auto wrapper skills: skills are slash
-        # commands there, so the two shared procedures need no command files.
-        # Beside them, one user-only wrapper per † skill, which shadows the
-        # shared manifest of the same name so Devin never starts it unasked.
         ".devin/skills"
-        # Which skill root each harness owns, for the three hosts that discover more
-        # than one and need telling which copy to act on. Only these: the other
-        # Cursor rule, agent-instructions.mdc, is in INSTRUCTION_FILES above,
-        # installed when missing rather than overwritten.
         ".cursor/rules/skill-roots.mdc"
         ".devin/rules"
         ".pi/APPEND_SYSTEM.md"
-        # /star, which routes a described request to a skill, and /star-auto,
-        # which drives the workflow toward a typed goal, in the three hosts
-        # that read commands from project files. These two and no more: all
-        # three already expose every skill as /star-<name>, so unlike Pi
-        # there is nothing per-skill left to supply. Kimi and DSH use the
-        # harness-owned packages listed above; Codex uses its $star plugin.
         ".claude/commands"
         ".cursor/commands"
         ".qwen/commands"
-        # Pi prompt templates: /star-<name> for each skill, plus /star routing a
-        # request to one. They carry the argument hints a Pi skill cannot, since
-        # argument-hint is a prompt-template field there and not a skill field.
         ".pi/prompts"
         "${SKILL_ROOTS[@]:1}"
         "${MODEL_AGENT_TREES[@]}"
@@ -1091,20 +1107,19 @@ else
         "${EXTENSION_FILES[@]}"
         "${HOOK_TREES[@]}"
         "${HOOK_FILES[@]}"
-        # Only the conventions file skills read at runtime: the human-facing
-        # skills guides (research-workflow-skills*.md) and STAR's own images
-        # under docs/srcs/ stay in the upstream repository.
         "docs/mds/star-workflow/research-workflow-conventions.md"
-        # The stock experiment launcher. Only this one file: the experiment
-        # scripts it launches, under execs/scpts/, are the project's own.
         "execs/run.sh"
-        # The updater itself, replaced by rename rather than extracted — see the
-        # extract step below.
         "${SELF_PATH}"
         "execs/configure.sh"
     )
     filter_paths "${SYNC_PATHS[@]}"
     SYNC_PATHS=("${FILTERED[@]}")
+
+    SPARSE_PATHS=(docs/mds/star-workflow execs .agents .codex/skills)
+    for harness in ${SELECTED_HARNESSES[@]+"${SELECTED_HARNESSES[@]}"}; do
+        read -ra harness_roots <<<"$(harness_dirs "${harness}")"
+        SPARSE_PATHS+=("${harness_roots[@]}")
+    done
 fi
 
 # Without --adopt this script rewrites the project it lives in, derived from its
@@ -1124,79 +1139,46 @@ command -v git >/dev/null 2>&1 || fail "git is required."
 command -v tar >/dev/null 2>&1 || fail "tar is required."
 
 TEMP_DIR="$(mktemp -d)"
-trap 'rm -rf -- "${TEMP_DIR}"' EXIT
+SELF_TMP=""
+cleanup() {
+    rm -rf -- "${TEMP_DIR}"
+    [[ -z "${SELF_TMP}" ]] || rm -f -- "${SELF_TMP}"
+}
+trap cleanup EXIT
 
 SOURCE_DIR="${TEMP_DIR}/repository"
 ARCHIVE_FILE="${TEMP_DIR}/star-content.tar"
 
 log "Fetching ${STAR_REF} from ${STAR_REPOSITORY}"
 
-# core.symlinks is set on the clone rather than left to the host's git: where it is
-# off — the usual configuration on Windows — a symlink checks out as a small text
-# file holding its target path. A file identical across the harness trees is stored
-# once under .agents/skills and carried in the other trees as a link to it, so
-# every one of them would arrive as that path text and install as garbage. Clone's
-# own -c writes it into the new repository's config before anything is checked out,
-# so the sparse checkout below reads it too.
-CLONE_ARGS=(-c core.symlinks=true --quiet --depth 1 --branch "${STAR_REF}" --single-branch --filter=blob:none --sparse)
-
-git clone \
-    "${CLONE_ARGS[@]}" \
-    "${STAR_REPOSITORY}" \
-    "${SOURCE_DIR}" || fail "Unable to fetch ref '${STAR_REF}' from ${STAR_REPOSITORY}. Check the ref exists (a branch or tag, not a commit SHA), that the network is reachable, and that git is 2.25 or newer — currently $(git --version 2>/dev/null || echo 'unknown')."
-
-if [[ "${ADOPT}" == true ]]; then
-    SPARSE_PATHS=(docs/mds/star-workflow execs .agents .codex/skills .star/memory)
-    for harness in ${SELECTED_HARNESSES[@]+"${SELECTED_HARNESSES[@]}"}; do
-        read -ra harness_roots <<<"$(harness_dirs "${harness}")"
-        SPARSE_PATHS+=("${harness_roots[@]}")
-    done
+# Fetch a branch, tag, or 7–40 hex commit SHA with core.symlinks=true so shared
+# skill symlinks always check out as real symlinks even on Windows configs.
+fetch_upstream() {
+    if [[ "${STAR_REF}" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+        git -c core.symlinks=true init -q "${SOURCE_DIR}"
+        git -C "${SOURCE_DIR}" remote add origin "${STAR_REPOSITORY}"
+        git -C "${SOURCE_DIR}" config core.sparseCheckout true
+        git -C "${SOURCE_DIR}" sparse-checkout init --cone
+        git -C "${SOURCE_DIR}" sparse-checkout set "${SPARSE_PATHS[@]}"
+        if ! git -C "${SOURCE_DIR}" -c core.symlinks=true fetch --quiet --depth 1 origin "${STAR_REF}" 2>/dev/null; then
+            git -C "${SOURCE_DIR}" -c core.symlinks=true fetch --quiet origin || return 1
+        fi
+        git -C "${SOURCE_DIR}" -c core.symlinks=true checkout --quiet --detach "${STAR_REF}" || return 1
+        return 0
+    fi
+    local clone_args=(-c core.symlinks=true --quiet --depth 1 --branch "${STAR_REF}" --single-branch --filter=blob:none --sparse)
+    git clone "${clone_args[@]}" "${STAR_REPOSITORY}" "${SOURCE_DIR}" || return 1
     git -C "${SOURCE_DIR}" sparse-checkout set "${SPARSE_PATHS[@]}"
-fi
+}
+
+fetch_upstream || fail "Unable to fetch ref '${STAR_REF}' from ${STAR_REPOSITORY}. Check that the branch, tag, or commit SHA exists, that the network is reachable, and that git is 2.25 or newer — currently $(git --version 2>/dev/null || echo 'unknown')."
 
 if [[ "${ADOPT}" == false ]]; then
-    if [[ -n "${SKILL_NAME}" ]]; then
-        # Both .agents/skills/<skill> and .codex/skills/<skill> come along
-        # whichever harnesses are selected: .agents/skills holds the stored copy
-        # of every shared file the other trees link to, and .codex/skills holds
-        # Codex's per-skill manifests that .agents/skills links to. SYNC_PATHS
-        # above is what gets copied out, so .codex/skills is still written to
-        # the project only when codex is selected.
-        SPARSE_PATHS=()
-        for path in "${SYNC_PATHS[@]}"; do
-            # Cone-mode checkout takes directories; sync still copies only named files.
-            case "${path}" in *.sh|*.md) path="${path%/*}" ;; esac
-            SPARSE_PATHS+=("${path}")
-        done
-        git -C "${SOURCE_DIR}" sparse-checkout set "${SPARSE_PATHS[@]}" \
-            ".agents/skills/${SKILL_NAME}" ".codex/skills/${SKILL_NAME}"
-    else
-        # Directory-only patterns keep sparse-checkout correct in both cone and
-        # non-cone mode, so a single file in SYNC_PATHS arrives through its
-        # directory — .cursor covers .cursor/rules/skill-roots.mdc. A whole harness
-        # directory rather than its skill root, because the configs installed when
-        # missing are read from here too. The tar below still copies only
-        # SYNC_PATHS: execs brings execs/scpts/ along here, and none of it is
-        # copied out. .agents is listed unconditionally because .agents/skills
-        # is part of the shared skeleton synced on every run and holds the stored
-        # copy of every skill file the harness trees link to. .codex/skills is
-        # checked out unconditionally so links from .agents/skills to Codex's
-        # per-skill manifests resolve, and is copied out only when codex is
-        # selected.
-        SPARSE_PATHS=(docs/mds/star-workflow execs .agents .codex/skills)
-        for harness in ${SELECTED_HARNESSES[@]+"${SELECTED_HARNESSES[@]}"}; do
-            read -ra harness_roots <<<"$(harness_dirs "${harness}")"
-            SPARSE_PATHS+=("${harness_roots[@]}")
-        done
-        git -C "${SOURCE_DIR}" sparse-checkout set "${SPARSE_PATHS[@]}"
-    fi
-
     SYNCED=()
     for path in "${SYNC_PATHS[@]}"; do
         if [[ -e "${SOURCE_DIR}/${path}" ]]; then
             SYNCED+=("${path}")
         elif is_optional_path "${path}"; then
-            # Only a † skill has a Devin wrapper, so its absence is expected, not news.
             [[ "${path}" == .devin/skills/* ]] || \
             log "Skipping ${path}: not present in ref '${STAR_REF}'."
         else
@@ -1205,28 +1187,23 @@ if [[ "${ADOPT}" == false ]]; then
     done
 
     # -h stores what each symlink points at instead of the link itself, so a
-    # file the trees share arrives in the project as a real file. Under -h, GNU
-    # tar stores the second path it meets to one file as a hard link to the
-    # first — .codex/skills/*/agents/openai.yaml to its .agents twin — and
-    # extracting that calls link(2), which some filesystems refuse with EPERM.
-    # --hard-dereference makes it a full copy instead. GNU tar only: bsdtar
-    # rejects the option and already stores full copies. Shared by build_preview
-    # and the extract step below.
+    # file the trees share arrives in the project as a real file when copied.
+    # --hard-dereference avoids EPERM on GNU tar hard-link deduplication.
     TAR_CREATE_ARGS=(-ch)
-    if tar --help 2>/dev/null | grep -q -- --hard-dereference; then
-        TAR_CREATE_ARGS+=(--hard-dereference)
-    fi
+    TAR_HELP="$(tar --help 2>/dev/null || true)"
+    case "${TAR_HELP}" in
+        *--hard-dereference*) TAR_CREATE_ARGS+=(--hard-dereference) ;;
+    esac
 
-    # A dereferenced scratch copy of the synced upstream paths, stamped with the
-    # project's tier models from its .env the way the update leaves them. Comparing
-    # against it rather than the raw checkout keeps a stamped project from reading
-    # as changed. SOURCE_DIR itself stays unstamped: the extract copies its links.
-    # Built lazily so clean non---diff runs skip the extra tar + configure pass.
+    # Dereferenced scratch copy of synced upstream paths, stamped with the
+    # project's tier models from its .env so --diff and dirty-tree checks do not
+    # treat stamped manifests as drifted. Built lazily.
     PREVIEW_DIR="${TEMP_DIR}/preview"
     PREVIEW_BUILT=false
     build_preview() {
         mkdir -p "${PREVIEW_DIR}"
-        (cd "${SOURCE_DIR}" && tar "${TAR_CREATE_ARGS[@]}" -f - "${SYNCED[@]}") | (cd "${PREVIEW_DIR}" && tar -xf -) || \
+        (cd "${SOURCE_DIR}" && COPYFILE_DISABLE=1 tar "${TAR_CREATE_ARGS[@]}" -f - "${SYNCED[@]}") | \
+            (cd "${PREVIEW_DIR}" && COPYFILE_DISABLE=1 tar -xf -) || \
             fail "Could not stage the upstream preview."
         if [[ -f "${SOURCE_DIR}/execs/configure.sh" ]]; then
             mkdir -p "${PREVIEW_DIR}/execs"
@@ -1248,11 +1225,6 @@ if [[ "${ADOPT}" == false ]]; then
         added=0
         kept=0
 
-        # Upstream files that an update would overwrite or add. -L so the walk
-        # follows symlinks: a file identical across the harness trees is stored once
-        # under .agents/skills and linked from the others, and a link is type l,
-        # not type f — without it every shared file would go uncounted and an
-        # update that changes one would preview as nothing to do.
         while IFS= read -r rel; do
             if [[ ! -e "${ROOT_DIR}/${rel}" && ! -L "${ROOT_DIR}/${rel}" ]]; then
                 printf '  new      %s\n' "${rel}"
@@ -1261,43 +1233,16 @@ if [[ "${ADOPT}" == false ]]; then
                 printf '  differs  %s\n' "${rel}"
                 changed=$(( changed + 1 ))
             fi
-        done < <(cd "${SOURCE_DIR}" && find -L "${SYNCED[@]}" -type f | sort -u)
+        done < <(cd "${SOURCE_DIR}" && find -L "${SYNCED[@]}" -type f | LC_ALL=C sort -u)
 
-        # Project-local files under the same paths; an update keeps them. -L here
-        # too, so both sides count a file the same way — a project that is itself
-        # a STAR checkout has the same links, and they are its files.
         while IFS= read -r rel; do
             if [[ ! -e "${SOURCE_DIR}/${rel}" ]]; then
                 printf '  extra    %s (not in upstream ref; update keeps it)\n' "${rel}"
                 kept=$(( kept + 1 ))
             fi
-        done < <(cd "${ROOT_DIR}" && find -L "${SYNCED[@]}" -type f 2>/dev/null | sort -u)
+        done < <(cd "${ROOT_DIR}" && find -L "${SYNCED[@]}" -type f 2>/dev/null | LC_ALL=C sort -u)
 
-        # Agent instructions: installed when missing, never overwritten.
-        if [[ -z "${SKILL_NAME}" ]]; then
-            for doc in "${INSTRUCTION_FILES[@]}"; do
-                # These two lists are not the synced paths and were not filtered
-                # with them, so each entry is checked against the selection here.
-                path_selected "${doc}" || continue
-                [[ -e "${SOURCE_DIR}/${doc}" ]] || continue
-                if [[ ! -e "${ROOT_DIR}/${doc}" && ! -L "${ROOT_DIR}/${doc}" ]]; then
-                    printf '  new      %s (agent instructions)\n' "${doc}"
-                    added=$(( added + 1 ))
-                elif ! cmp -s "${SOURCE_DIR}/${doc}" "${ROOT_DIR}/${doc}"; then
-                    if [[ "${FORCE}" == true ]]; then
-                        printf '  differs  %s (agent instructions; --force overwrites it)\n' "${doc}"
-                        changed=$(( changed + 1 ))
-                    else
-                        printf '  yours    %s (differs from upstream; update never overwrites it)\n' "${doc}"
-                    fi
-                fi
-            done
-            if [[ "${FORCE}" == false ]]; then
-                note_instruction_pair_drift
-            fi
-        fi
-
-        # Hook registration configs: installed when missing, never overwritten.
+        # Hook registration and project configs: installed when missing, kept unless --force.
         if [[ -z "${SKILL_NAME}" ]]; then
             for cfg in "${INSTALL_CONFIGS[@]}"; do
                 path_selected "${cfg}" || continue
@@ -1330,45 +1275,38 @@ if [[ "${ADOPT}" == false ]]; then
             hint="bash execs/update.sh"
             [[ "${REF_SET}" == false ]] || hint="${hint} ${STAR_REF}"
             [[ -z "${SKILL_NAME}" ]] || hint="${hint} --skill ${SKILL_NAME}"
-            # Only the flag: a selection from STAR_HARNESSES is already in the plain command.
             [[ -z "${HARNESSES_ARG}" ]] || hint="${hint} --harnesses ${HARNESSES_ARG}"
             [[ "${FORCE}" == false ]] || hint="${hint} --force"
             [[ "${PRUNE_RETIRED}" == false ]] || hint="${hint} --prune-retired"
             log "${changed} differ, ${added} new upstream, ${kept} extra local."
             log "'differs' is direction-blind: it includes files you edited yourself."
             log "Run '${hint}' to apply the upstream versions."
-            # 2, not 1: fail() uses 1 for every hard error, so a caller could not
-            # distinguish "an update is available" from "the check broke".
             exit 2
         fi
         log "Everything STAR manages matches upstream ref '${STAR_REF}'. Nothing to update."
         exit 0
     fi
 
-    # The extract below overwrites in place and cannot be rolled back. Git is the
-    # only safety net, so refuse to run when it would not hold: uncommitted edits
-    # under a synced path would be destroyed with no copy anywhere.
+    # Refuse to overwrite uncommitted local edits under synced paths (or kept
+    # configs under --force) unless --force is supplied.
     if git -C "${ROOT_DIR}" rev-parse --git-dir >/dev/null 2>&1; then
-        # --force also overwrites the agent instructions and the hook registration
-        # configs, so they belong in what gets reported as about to be lost.
         DIRTY_PATHS=("${SYNCED[@]}")
         if [[ "${FORCE}" == true && -z "${SKILL_NAME}" ]]; then
-            filter_paths "${INSTRUCTION_FILES[@]}" "${INSTALL_CONFIGS[@]}"
+            filter_paths "${INSTALL_CONFIGS[@]}"
             DIRTY_PATHS+=(${FILTERED[@]+"${FILTERED[@]}"})
         fi
-        # Only what the extract would actually destroy: a path upstream has, whose
-        # content differs from what the update leaves. An untracked file of the
-        # project's own is never written, and an uncommitted tier stamp is put back
-        # by configure.sh, so neither stops the update.
         DIRTY=""
         while IFS= read -r -d '' entry; do
             dirty_status="${entry:0:2}"; dirty_path="${entry:3}"
-            # A rename or copy carries its source path as the next field.
             case "${dirty_status}" in R*|C*) IFS= read -r -d '' _ || true ;; esac
             [[ -e "${SOURCE_DIR}/${dirty_path}" || -L "${SOURCE_DIR}/${dirty_path}" ]] || continue
             if [[ -f "${ROOT_DIR}/${dirty_path}" ]]; then
                 ensure_preview
-                cmp -s "${PREVIEW_DIR}/${dirty_path}" "${ROOT_DIR}/${dirty_path}" && continue
+                if [[ -f "${PREVIEW_DIR}/${dirty_path}" ]]; then
+                    cmp -s "${PREVIEW_DIR}/${dirty_path}" "${ROOT_DIR}/${dirty_path}" && continue
+                else
+                    cmp -s "${SOURCE_DIR}/${dirty_path}" "${ROOT_DIR}/${dirty_path}" && continue
+                fi
             fi
             DIRTY="${DIRTY}${dirty_status} ${dirty_path}"$'\n'
         done < <(git -C "${ROOT_DIR}" status --porcelain -z --untracked-files=all -- "${DIRTY_PATHS[@]}" 2>/dev/null || true)
@@ -1385,22 +1323,15 @@ if [[ "${ADOPT}" == false ]]; then
         log "NOTE: not a git repository, so an update cannot be undone. Back up the STAR-managed paths first if you have local edits."
     fi
 
-    # Everything but this script is extracted in place. This script is not: bash
-    # reads a running script from the file as it goes, by byte offset, so
-    # extracting over it would leave the shell resuming inside whatever the new
-    # bytes put at that offset. Copy-then-rename instead — the rename swaps the
-    # directory entry while the running copy keeps the file it was started from.
-    # Replace this script first and re-exec it once (guarded by
-    # STAR_UPDATE_REEXEC=1) so any newly added upstream paths take effect in the
-    # same run without extracting twice.
+    # Self-update atomically first and re-exec once (STAR_UPDATE_REEXEC=1) so any
+    # newly added upstream paths take effect in the same run.
     TAR_PATHS=()
     SELF_SYNCED=false
     for path in "${SYNCED[@]}"; do
         if [[ "${path}" == "${SELF_PATH}" ]]; then
             SELF_SYNCED=true
         elif [[ "${path}" == ".agents/plugins/marketplace.json" ]]; then
-            # tar -h intentionally dereferences shared skill links, but this
-            # link must remain the one narrow .agents discovery entry.
+            # Keep the narrow symlink rather than dereferencing via tar -h.
             continue
         else
             TAR_PATHS+=("${path}")
@@ -1410,20 +1341,31 @@ if [[ "${ADOPT}" == false ]]; then
     SELF_REPLACED=false
     if [[ "${SELF_SYNCED}" == true ]] && \
        ! cmp -s "${SOURCE_DIR}/${SELF_PATH}" "${ROOT_DIR}/${SELF_PATH}"; then
-        cp -p "${SOURCE_DIR}/${SELF_PATH}" "${ROOT_DIR}/${SELF_PATH}.new"
-        mv -f "${ROOT_DIR}/${SELF_PATH}.new" "${ROOT_DIR}/${SELF_PATH}"
+        SELF_TMP="${ROOT_DIR}/${SELF_PATH}.new.$$"
+        cp -p "${SOURCE_DIR}/${SELF_PATH}" "${SELF_TMP}"
+        mv -f "${SELF_TMP}" "${ROOT_DIR}/${SELF_PATH}"
+        SELF_TMP=""
         SELF_REPLACED=true
         if [[ "${STAR_UPDATE_REEXEC:-0}" != "1" ]]; then
             log "${SELF_PATH} updated from upstream; re-running once with the new updater."
             rm -rf -- "${TEMP_DIR}"
             trap - EXIT
-            exec env STAR_UPDATE_REEXEC=1 bash "${ROOT_DIR}/${SELF_PATH}" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
+            exec env STAR_UPDATE_REEXEC=1 "${BASH:-bash}" "${ROOT_DIR}/${SELF_PATH}" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
         fi
     fi
 
     if [[ -z "${SKILL_NAME}" ]]; then
-        if is_selected codex && source_tree_differs ".codex/hooks"; then
-            CODEX_HOOKS_CHANGED=true
+        if is_selected codex; then
+            if source_tree_differs ".codex/hooks"; then
+                CODEX_HOOKS_CHANGED=true
+            fi
+            if [[ -d "${SOURCE_DIR}/.codex/plugins/star" ]]; then
+                if [[ ! -d "${ROOT_DIR}/.codex/plugins/star" ]]; then
+                    CODEX_PLUGINS_STATE="new"
+                elif source_tree_differs ".codex/plugins/star"; then
+                    CODEX_PLUGINS_STATE="changed"
+                fi
+            fi
         fi
         if is_selected kimi; then
             if source_tree_differs ".kimi-code/hooks" ".kimi-code/hooks.example.toml"; then
@@ -1434,7 +1376,7 @@ if [[ "${ADOPT}" == false ]]; then
             fi
         fi
         if is_selected dsh; then
-            if source_tree_differs ".dsh/hooks" ".dsh/hooks.json" ".dsh/cordis.patch.yml"; then
+            if source_tree_differs ".dsh/hooks" ".dsh/cordis.patch.yml"; then
                 DSH_HOOKS_CHANGED=true
             fi
             if source_tree_differs ".dsh/commands"; then
@@ -1443,32 +1385,68 @@ if [[ "${ADOPT}" == false ]]; then
         fi
     fi
 
-    if (( ${#TAR_PATHS[@]} > 0 )); then
-        # Uses TAR_CREATE_ARGS prepared above (-ch, plus --hard-dereference on GNU tar).
-        tar -C "${SOURCE_DIR}" "${TAR_CREATE_ARGS[@]}" -f "${ARCHIVE_FILE}" "${TAR_PATHS[@]}"
-        tar -C "${ROOT_DIR}" -xf "${ARCHIVE_FILE}"
-    fi
+    # Staged delta extraction with zero symlink-to-copy churn:
+    #   Pass 0: .codex/skills (target of .agents/skills/*/agents/openai.yaml symlinks)
+    #   Pass 1: shared paths (.agents/*, AGENTS.md, docs/*, execs/*)
+    #   Pass 2: remaining harness trees
+    # Any existing symlink whose resolved bytes and executable bit already match
+    # upstream is skipped untouched; a differing symlink is unlinked first so tar
+    # never writes through a stale link.
+    files_match() {
+        local src="$1" dst="$2"
+        [[ -f "${dst}" ]] || return 1
+        cmp -s "${src}" "${dst}" || return 1
+        if [[ -x "${src}" ]]; then
+            [[ -x "${dst}" ]] || return 1
+        else
+            [[ ! -x "${dst}" ]] || return 1
+        fi
+        return 0
+    }
+
+    extract_changed_list() {
+        local list_file="$1" rel
+        [[ -s "${list_file}" ]] || return 0
+        while IFS= read -r rel; do
+            [[ -n "${rel}" ]] || continue
+            if [[ -L "${ROOT_DIR}/${rel}" ]]; then
+                rm -f -- "${ROOT_DIR}/${rel}"
+            fi
+        done < "${list_file}"
+        COPYFILE_DISABLE=1 tar -C "${SOURCE_DIR}" "${TAR_CREATE_ARGS[@]}" -f "${ARCHIVE_FILE}" -T "${list_file}"
+        COPYFILE_DISABLE=1 tar -C "${ROOT_DIR}" -xf "${ARCHIVE_FILE}"
+        rm -f -- "${ARCHIVE_FILE}"
+    }
+
+    sync_path_stage() {
+        local list_file="$1" rel
+        shift
+        (( $# > 0 )) || return 0
+        : > "${list_file}"
+        while IFS= read -r rel; do
+            [[ -n "${rel}" ]] || continue
+            files_match "${SOURCE_DIR}/${rel}" "${ROOT_DIR}/${rel}" || printf '%s\n' "${rel}" >> "${list_file}"
+        done < <(cd "${SOURCE_DIR}" && find -L "$@" -type f | LC_ALL=C sort -u)
+        extract_changed_list "${list_file}"
+    }
+
+    CODEX_SKILL_PATHS=()
+    SHARED_TAR_PATHS=()
+    OTHER_TAR_PATHS=()
+    for path in ${TAR_PATHS[@]+"${TAR_PATHS[@]}"}; do
+        case "${path}" in
+            .codex/skills|.codex/skills/*) CODEX_SKILL_PATHS+=("${path}") ;;
+            .agents/*|AGENTS.md|docs/*|execs/*) SHARED_TAR_PATHS+=("${path}") ;;
+            *) OTHER_TAR_PATHS+=("${path}") ;;
+        esac
+    done
+
+    sync_path_stage "${TEMP_DIR}/codex-skills.list" ${CODEX_SKILL_PATHS[@]+"${CODEX_SKILL_PATHS[@]}"}
+    sync_path_stage "${TEMP_DIR}/shared.list" ${SHARED_TAR_PATHS[@]+"${SHARED_TAR_PATHS[@]}"}
+    sync_path_stage "${TEMP_DIR}/other.list" ${OTHER_TAR_PATHS[@]+"${OTHER_TAR_PATHS[@]}"}
 
     if [[ -z "${SKILL_NAME}" ]] && is_selected codex; then
         link_codex_marketplace
-    fi
-
-    if [[ -z "${SKILL_NAME}" ]]; then
-        for doc in "${INSTRUCTION_FILES[@]}"; do
-            path_selected "${doc}" || continue
-            [[ -e "${SOURCE_DIR}/${doc}" ]] || continue
-            if [[ ! -e "${ROOT_DIR}/${doc}" && ! -L "${ROOT_DIR}/${doc}" ]]; then
-                mkdir -p "$(dirname -- "${ROOT_DIR}/${doc}")"
-                cp -p "${SOURCE_DIR}/${doc}" "${ROOT_DIR}/${doc}"
-                log "Installed ${doc} (agent instructions)"
-            elif [[ "${FORCE}" == true ]]; then
-                cp -p "${SOURCE_DIR}/${doc}" "${ROOT_DIR}/${doc}"
-                log "Overwrote ${doc} (agent instructions; --force), including any changes you made to it."
-            elif ! cmp -s "${SOURCE_DIR}/${doc}" "${ROOT_DIR}/${doc}"; then
-                log "NOTE: ${doc} was kept and differs from upstream; review upstream ${doc} for new STAR instructions (or pass --force to overwrite)."
-            fi
-        done
-        note_instruction_pair_drift
     fi
 
     if [[ -z "${SKILL_NAME}" ]]; then
@@ -1480,9 +1458,11 @@ if [[ "${ADOPT}" == false ]]; then
                 cp -p "${SOURCE_DIR}/${cfg}" "${ROOT_DIR}/${cfg}"
                 log "Installed ${cfg} ($(config_kind "${cfg}"))"
                 [[ "${cfg}" != ".codex/hooks.json" ]] || CODEX_HOOKS_CHANGED=true
+                [[ "${cfg}" != ".dsh/hooks.json" ]] || DSH_HOOKS_CHANGED=true
             elif [[ "${FORCE}" == true ]]; then
-                if [[ "${cfg}" == ".codex/hooks.json" ]] && ! cmp -s "${SOURCE_DIR}/${cfg}" "${ROOT_DIR}/${cfg}"; then
-                    CODEX_HOOKS_CHANGED=true
+                if ! cmp -s "${SOURCE_DIR}/${cfg}" "${ROOT_DIR}/${cfg}"; then
+                    [[ "${cfg}" != ".codex/hooks.json" ]] || CODEX_HOOKS_CHANGED=true
+                    [[ "${cfg}" != ".dsh/hooks.json" ]] || DSH_HOOKS_CHANGED=true
                 fi
                 cp -p "${SOURCE_DIR}/${cfg}" "${ROOT_DIR}/${cfg}"
                 log "Overwrote ${cfg} ($(config_kind "${cfg}"); --force), including any settings you added to it."
@@ -1495,7 +1475,7 @@ if [[ "${ADOPT}" == false ]]; then
         if (( ${#FOUND_RETIRED[@]} > 0 )); then
             if [[ "${PRUNE_RETIRED}" == true ]]; then
                 for rel in "${FOUND_RETIRED[@]}"; do
-                    rm -rf -- "${ROOT_DIR}/${rel}"
+                    rm -rf -- "${ROOT_DIR:?}/${rel:?}"
                     log "Removed retired STAR path: ${rel}"
                 done
             else
@@ -1505,9 +1485,25 @@ if [[ "${ADOPT}" == false ]]; then
         fi
     fi
 
-    # After the extract, not before: an update replaces the manifests with the
-    # upstream copies, which carry the shipped value, so a stamp made earlier
-    # would be undone by the very run that made it.
+    # Report extra/obsolete local files under managed trees (never deleted automatically;
+    # retired paths already reported/pruned above are excluded to avoid duplicate noise).
+    EXTRA_LOCAL=()
+    while IFS= read -r rel; do
+        [[ -n "${rel}" ]] || continue
+        if [[ ! -e "${SOURCE_DIR}/${rel}" ]]; then
+            is_retired_match "${rel}" && continue
+            EXTRA_LOCAL+=("${rel}")
+        fi
+    done < <(cd "${ROOT_DIR}" && find -L "${SYNCED[@]}" -type f 2>/dev/null | LC_ALL=C sort -u)
+    if (( ${#EXTRA_LOCAL[@]} > 0 )); then
+        log "NOTE: ${#EXTRA_LOCAL[@]} extra/obsolete file(s) under STAR-managed paths are not in upstream ref '${STAR_REF}' (kept; remove manually if obsolete):"
+        for rel in "${EXTRA_LOCAL[@]}"; do
+            log "      ${rel}"
+        done
+    fi
+
+    # After the extract, not before: an update replaces manifests with the upstream
+    # copies, so configure.sh re-stamps the project's .env tier settings afterwards.
     if [[ -f "${ROOT_DIR}/execs/configure.sh" ]]; then
         STAR_HARNESSES="${HARNESSES_SPEC}" bash "${ROOT_DIR}/execs/configure.sh"
     fi
@@ -1539,7 +1535,11 @@ install_file() {
     fi
     if [[ "${rel}" == ".agents/plugins/marketplace.json" ]]; then
         link_codex_marketplace
-        printf '  added   %s -> %s\n' "${rel}" "../../.codex/plugins/marketplace.json"
+        if [[ -L "${dst}" ]]; then
+            printf '  added   %s -> %s\n' "${rel}" "../../.codex/plugins/marketplace.json"
+        else
+            printf '  added   %s\n' "${rel}"
+        fi
         installed=$(( installed + 1 ))
         return 0
     fi
@@ -1549,6 +1549,7 @@ install_file() {
     installed=$(( installed + 1 ))
     case "${rel}" in
         .codex/hooks/*|.codex/hooks.json) CODEX_HOOKS_CHANGED=true ;;
+        .codex/plugins/star/*) CODEX_PLUGINS_STATE="new" ;;
         .kimi-code/hooks/*|.kimi-code/hooks.example.toml) KIMI_HOOKS_CHANGED=true ;;
         .kimi-code/plugins/*) KIMI_PLUGINS_CHANGED=true ;;
         .dsh/hooks/*|.dsh/hooks.json|.dsh/cordis.patch.yml) DSH_HOOKS_CHANGED=true ;;
@@ -1564,13 +1565,9 @@ for tree in "${ADOPT_TREES[@]}"; do
         fi
         fail "Upstream ref is missing ${tree}."
     fi
-    # -L for the same reason as the diff walks above: the shared skill files are
-    # links to the one copy under .agents/skills, and this walk has to list them
-    # to install them. The cp in install_file follows the link and writes a real
-    # file, so what lands in the project is self-contained.
     while IFS= read -r rel; do
         install_file "${rel}"
-    done < <(cd "${SOURCE_DIR}" && find -L "${tree}" -type f | sort)
+    done < <(cd "${SOURCE_DIR}" && find -L "${tree}" -type f | LC_ALL=C sort)
 done
 
 for file in "${ADOPT_FILES[@]}"; do
@@ -1588,10 +1585,6 @@ for dir in "${ADOPT_DIRS[@]}"; do
     fi
 done
 
-# The project may have no .env yet — the last line below is what tells the user to
-# make one — in which case this reads no key and stamps nothing. Only STAR's own
-# configure.sh runs: a project's pre-existing execs/configure.sh was kept above,
-# and adopt modifies nothing that was already there.
 if [[ -f "${ROOT_DIR}/execs/configure.sh" ]]; then
     if cmp -s "${SOURCE_DIR}/execs/configure.sh" "${ROOT_DIR}/execs/configure.sh"; then
         STAR_HARNESSES="${HARNESSES_SPEC}" bash "${ROOT_DIR}/execs/configure.sh"
@@ -1610,36 +1603,41 @@ if [[ -e "${ROOT_DIR}/AGENTS.md" ]] && \
    ! cmp -s "${SOURCE_DIR}/AGENTS.md" "${ROOT_DIR}/AGENTS.md"; then
     log "NOTE: your AGENTS.md was kept, so STAR's project conventions are not in it."
     log "      Compare against ${STAR_REPOSITORY} AGENTS.md and merge what you want."
-    log "      An update keeps yours too — it installs AGENTS.md only when missing; --force replaces it."
+    log "      Adopt keeps it, but a later 'bash execs/update.sh' overwrites it."
 fi
 if path_selected ".cursor/rules/agent-instructions.mdc" && \
    [[ -e "${ROOT_DIR}/.cursor/rules/agent-instructions.mdc" && -e "${SOURCE_DIR}/.cursor/rules/agent-instructions.mdc" ]] && \
    ! cmp -s "${SOURCE_DIR}/.cursor/rules/agent-instructions.mdc" "${ROOT_DIR}/.cursor/rules/agent-instructions.mdc"; then
     log "NOTE: your .cursor/rules/agent-instructions.mdc was kept and differs from upstream."
     log "      Compare against upstream .cursor/rules/agent-instructions.mdc and merge what you want."
+    log "      Adopt keeps it, but a later 'bash execs/update.sh' overwrites it."
 fi
 note_instruction_pair_drift
-if [[ -e "${ROOT_DIR}/.gitignore" ]]; then
-    # Checked per entry, and tolerant of the glob forms (datas/*, wkdrs/**)
-    # that a carve-out rule needs: one combined grep would let a .gitignore
-    # naming only datas/ silence the warning about inits/ and wkdrs/ too.
+
+# Real git check-ignore probe using an isolated temporary bare repo (ignores
+# global ~/.gitignore and .git/info/exclude so only this project's .gitignore rules apply).
+if [[ -e "${ROOT_DIR}/.gitignore" ]] && \
+   ! cmp -s "${SOURCE_DIR}/.gitignore" "${ROOT_DIR}/.gitignore"; then
+    git init -q --bare --template= "${TEMP_DIR}/ignore-probe.git"
+    kept_rules_ignore() {
+        GIT_DIR="${TEMP_DIR}/ignore-probe.git" GIT_WORK_TREE="${ROOT_DIR}" \
+            git -C "${ROOT_DIR}" -c core.excludesFile=/dev/null check-ignore -q --no-index -- "$1"
+    }
     unignored=()
-    grep -qE '^/?(\*\*/)?\.env[[:space:]]*$' "${ROOT_DIR}/.gitignore" 2>/dev/null || \
-        unignored+=(".env")
+    kept_rules_ignore ".env" || unignored+=(".env")
     gitignore_trees=(datas inits wkdrs .star/memory/local)
     if is_selected pi; then
         gitignore_trees+=(.pi/npm .pi/git .pi/sessions)
     fi
     for tree in "${gitignore_trees[@]}"; do
-        tree_re="${tree//./\\.}"
-        grep -qE "^/?${tree_re}(/|/\*|/\*\*)?[[:space:]]*$" "${ROOT_DIR}/.gitignore" 2>/dev/null || \
-            unignored+=("${tree}/")
+        kept_rules_ignore "${tree}/probe" || unignored+=("${tree}/")
     done
     if (( ${#unignored[@]} > 0 )); then
         log "NOTE: your .gitignore was kept and does not ignore ${unignored[*]}."
         log "      Add them before committing: local secrets (.env), datasets, checkpoints, Pi runtime files, or machine-local notes may enter history."
     fi
 fi
+
 for cfg in "${INSTALL_CONFIGS[@]}"; do
     if ! path_selected "${cfg}" || [[ ! -e "${ROOT_DIR}/${cfg}" ]]; then
         continue

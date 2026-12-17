@@ -1313,8 +1313,6 @@ git -C "${CQ_PROJECT}" -c core.hooksPath=/dev/null -c user.name=Test \
 (cd "${CQ_PROJECT}" && bash execs/update.sh) > "${TMP_DIR}/update.log" 2>&1 ||
 	{ cat "${TMP_DIR}/update.log"; fail "cursor,qwen update over drifted configs"; }
 for expected in \
-	'AGENTS.md was kept and differs from upstream' \
-	'AGENTS.md and .cursor/rules/agent-instructions.mdc have diverged from each other' \
 	'.cursor/hooks.json was kept; outdated or missing STAR hook registrations: star_memory.sh (missing).' \
 	'.qwen/settings.json was kept; outdated or missing STAR hook registrations: star_commit_guard.sh (outdated registration).' \
 	'.qwen/settings.json does not allow the model-id resolver' \
@@ -1322,8 +1320,10 @@ for expected in \
 	grep -Fq "${expected}" "${TMP_DIR}/update.log" ||
 		{ cat "${TMP_DIR}/update.log"; fail "cursor/qwen update omitted expected notice: ${expected}"; }
 done
+cmp -s "${UPSTREAM}/AGENTS.md" "${CQ_PROJECT}/AGENTS.md" || fail "ordinary update did not overwrite AGENTS.md (Q7)"
+cmp -s "${UPSTREAM}/.cursor/rules/agent-instructions.mdc" "${CQ_PROJECT}/.cursor/rules/agent-instructions.mdc" || fail "ordinary update did not overwrite .cursor/rules/agent-instructions.mdc (Q7)"
 grep -Fq 'custom_ignore/' "${CQ_PROJECT}/.cursorignore" || fail "ordinary update overwrote customized .cursorignore"
-note "dirty-tree refusal, .cursorignore config handling, AGENTS/Cursor rule divergence, and Cursor/Qwen hook & resolver checks work"
+note "dirty-tree refusal, .cursorignore config handling, Q7 AGENTS/Cursor rule sync, and Cursor/Qwen hook & resolver checks work"
 
 # Pi adopt: .gitignore warns on .env + .pi/{npm,git,sessions}/, note_pi_settings
 # checks kept .pi/settings.json, and --skill syncs Pi runtime paths (.pi/agents,
