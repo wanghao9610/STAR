@@ -12,10 +12,10 @@
 # Kimi runs hooks from the project root, those entries then cover every STAR
 # project with no per-project editing.
 #
-# Safe to re-run: each hook is registered only when it is not there already, so a
-# machine set up before the memory hook existed gains just that one. It backs the
-# config up before its first modification, and appends new [[hooks]] table arrays
-# (valid TOML) rather than rewriting anything.
+# Safe to re-run: each hook is registered only when it is not actively configured
+# already, so a machine set up before a hook existed gains just the missing ones.
+# It backs the config up before modification, and appends new [[hooks]] table
+# arrays (valid TOML) rather than rewriting anything.
 set -euo pipefail
 
 cfg="${KIMI_CODE_HOME:-$HOME/.kimi-code}/config.toml"
@@ -34,12 +34,52 @@ done
 mkdir -p "$(dirname "$cfg")"
 [ -f "$cfg" ] || : > "$cfg"
 
+# Quote- and comment-aware TOML check: ignores comments (while preserving `#`
+# inside quoted strings) and requires an active `command = ...` line referencing
+# the hook script inside a [[hooks]] table entry.
+has_active_line() { # $1 = file, $2 = hook script filename
+  LC_ALL=C awk -v needle="$2" '
+    function strip_comment(line,    i, c, q, out) {
+      sub(/\r$/, "", line)
+      if (line ~ /^[[:space:]]*#/) return ""
+      out = ""; q = ""
+      for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (q == "") {
+          if (c == "#") break
+          if (c == "\"" || c == "\047") q = c
+        } else if (q == "\"") {
+          if (c == "\\" && i < length(line)) { out = out c substr(line, ++i, 1); continue }
+          if (c == "\"") q = ""
+        } else if (q == "\047") {
+          if (c == "\047") q = ""
+        }
+        out = out c
+      }
+      return out
+    }
+    {
+      out = strip_comment($0)
+      if (out ~ /^[[:space:]]*$/) next
+      if (out ~ /^[[:space:]]*\[/) {
+        in_hooks = (out ~ /^[[:space:]]*\[\[[[:space:]]*hooks[[:space:]]*\]\][[:space:]]*$/)
+        next
+      }
+      if (in_hooks && out ~ /^[[:space:]]*command[[:space:]]*=/ && index(out, needle) > 0) {
+        found = 1
+        exit
+      }
+    }
+    END { exit !found }
+  ' "$1"
+}
+
 backed_up=false
 added=0
 for row in "${hooks[@]}"; do
   IFS='|' read -r script label event matcher timeout <<< "$row"
 
-  if grep -qE "^[[:space:]]*command[[:space:]]*=.*${script//./\\.}" "$cfg" 2>/dev/null; then
+  if has_active_line "$cfg" "${script}" 2>/dev/null; then
     echo "${label} already registered in $cfg — skipped."
     continue
   fi

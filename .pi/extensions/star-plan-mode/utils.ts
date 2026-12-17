@@ -21,7 +21,7 @@ export function writeCapableAgents(input: SubagentInput, agents: { name: string;
 	return [...new Set(names)].filter((name) => {
 		const agent = agents.find((a) => a.name === name);
 		if (!agent) return false;
-		return !agent.tools || agent.tools.some((tool) => tool === "edit" || tool === "write" || tool === "bash");
+		return !agent.tools?.length || agent.tools.some((tool) => tool === "edit" || tool === "write" || tool === "bash");
 	});
 }
 

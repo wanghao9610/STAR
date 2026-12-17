@@ -14,17 +14,18 @@
 # STAR project with no per-project editing, and a project without .dsh/hooks.json
 # registers nothing.
 #
-# Safe to re-run: the row is added only when it is not there already, the file is
-# backed up before its first modification, and the row is appended as a new patch
-# operation rather than rewriting anything.
+# Safe to re-run: the row is added only when an active list item pairing the
+# bridge with ./.dsh/hooks.json is not there already, the file is backed up
+# before modification, and the row is appended as a new patch operation rather
+# than rewriting anything.
 #
 # It installs no packages. The bridge is not a dsh dependency, so this script
 # reports which of your profiles still need it and prints the command; running
 # pnpm inside your profiles is yours to approve, not a side effect of this.
 set -euo pipefail
 
-home="${DSH_HOME:-$HOME/.dsh}"
-patch="${home}/cordis.patch.yml"
+dsh_home="${DSH_HOME:-$HOME/.dsh}"
+patch="${dsh_home}/cordis.patch.yml"
 bridge='@deepseek-ai/dsh-hooks-claude-code'
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
@@ -33,13 +34,57 @@ for script in star_model_id.sh star_memory.sh star_commit_guard.sh; do
   [ -f "${here}/${script}" ] && chmod +x "${here}/${script}" 2>/dev/null || true
 done
 
-mkdir -p "${home}"
+mkdir -p "${dsh_home}"
 [ -f "${patch}" ] || : > "${patch}"
 
-# STAR's own row is what counts, not the bridge: a user may already load the same
-# bridge for hooks of their own, pointed at another config.
-if grep -qE '^[[:space:]]*configPath:[[:space:]]*\./\.dsh/hooks\.json([[:space:]]|#|$)' "${patch}" 2>/dev/null; then
-  echo "STAR's hook row is already registered in ${patch} — left alone."
+# Quote- and comment-aware YAML check: true only when one active list item
+# binds the hook bridge package to ./.dsh/hooks.json (or .dsh/hooks.json), so
+# another bridge pointed at a different config does not mask STAR, and a shared
+# ./.dsh/hooks.json entry from STAGE/STORY on the same machine is not duplicated.
+has_active_bridge_entry() { # $1 = file, $2 = bridge package name
+  LC_ALL=C awk -v bridge="$2" '
+    function strip_comment(line,    i, c, q, out) {
+      sub(/\r$/, "", line)
+      if (line ~ /^[[:space:]]*#/) return ""
+      out = ""; q = ""
+      for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (q == "") {
+          if (c == "#" && (i == 1 || substr(line, i - 1, 1) ~ /[ \t]/)) break
+          if (c == "\"" || c == "\047") q = c
+        } else if (q == "\"") {
+          if (c == "\\" && i < length(line)) { out = out c substr(line, ++i, 1); continue }
+          if (c == "\"") q = ""
+        } else if (q == "\047") {
+          if (c == "\047") {
+            if (substr(line, i + 1, 1) == "\047") { out = out c "\047"; i++; continue }
+            q = ""
+          }
+        }
+        out = out c
+      }
+      return out
+    }
+    {
+      line = strip_comment($0)
+      if (line ~ /^[[:space:]]*$/) next
+      if (line ~ /^[[:space:]]*-[[:space:]]+[A-Za-z0-9_-]+:/) {
+        if (has_bridge && has_cfg) { found = 1; exit }
+        has_bridge = 0
+        has_cfg = 0
+      }
+      if (index(line, bridge) > 0) has_bridge = 1
+      if (line ~ /^[[:space:]]*configPath:[[:space:]]*["\047]?(\.\/)?\.dsh\/hooks\.json["\047]?[[:space:]]*$/) has_cfg = 1
+    }
+    END {
+      if (has_bridge && has_cfg) found = 1
+      exit !found
+    }
+  ' "$1"
+}
+
+if has_active_bridge_entry "${patch}" "${bridge}" 2>/dev/null; then
+  echo "STAR's ./.dsh/hooks.json bridge entry is already registered in ${patch} — left alone."
 else
   bak="$(mktemp "${patch}.star-bak-$(date '+%Y%m%d-%H%M%S')-XXXXXX")"
   cp -p "${patch}" "${bak}"
@@ -63,19 +108,19 @@ fi
 # A profile missing it fails the row at boot, which is worth naming here rather
 # than leaving to a startup error.
 needs=()
-profiles=0
-if [ -d "${home}/profiles" ]; then
-  for dir in "${home}"/profiles/*/; do
+profiles_found=0
+if [ -d "${dsh_home}/profiles" ]; then
+  for dir in "${dsh_home}"/profiles/*/; do
     [ -d "${dir}" ] || continue
     name="$(basename "${dir}")"
     [ "${name}" = "node_modules" ] && continue
-    profiles=$(( profiles + 1 ))
+    profiles_found=$(( profiles_found + 1 ))
     [ -d "${dir}node_modules/${bridge}" ] || needs+=("${name}")
   done
 fi
 
 echo
-if (( profiles > 0 && ${#needs[@]} == 0 )); then
+if (( profiles_found > 0 && ${#needs[@]} == 0 )); then
   echo "Every profile already carries ${bridge}."
 else
   echo "Add the bridge to each profile you use — it is not a dsh dependency:"

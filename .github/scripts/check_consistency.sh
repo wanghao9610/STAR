@@ -332,8 +332,8 @@ if ! cat "${MARKETPLACE}" "${PLUGIN_ROOT}/.codex-plugin/plugin.json" \
          "${DSH_PLUGIN_ROOT}/package.json" .agents/skills.json .devin/config.json | \
     star_json_awk 'END {
         r = stream(input); if (size(r) != 7) exit 1
-        cm = get(r,0); cp = get(r,1); cpl = get(cm,"plugins"); cx = get(cpl,0); cs = get(cx,"source")
-        if (field(cm,"name")!="star" || size(cpl)!=1 || field(cx,"name")!="star" || size(cs)!=2 || field(cs,"source")!="local" || field(cs,"path")!="./.codex/plugins/star" || field(cp,"name")!="star" || field(cp,"skills")!="./skills/") exit 1
+        cm = get(r,0); cp = get(r,1); cpl = get(cm,"plugins"); cx = get(cpl,0); cs = get(cx,"source"); cpi = get(cp,"interface")
+        if (field(cm,"name")!="star" || size(cpl)!=1 || field(cx,"name")!="star" || size(cs)!=2 || field(cs,"source")!="local" || field(cs,"path")!="./.codex/plugins/star" || field(cp,"name")!="star" || field(cp,"skills")!="./skills/" || field(cpi,"composerIcon")!="./assets/icon.png" || field(cpi,"logo")!="./assets/icon.png") exit 1
         km = get(r,2); kp = get(r,3); kpl = get(km,"plugins"); kx = get(kpl,0)
         if (type(get(km,"version"))!="string" || field(km,"version")!="2" || size(kpl)!=1 || field(kx,"id")!="star" || field(kx,"source")!="./.kimi-code/plugins/star" || field(kp,"name")!="star" || field(kp,"skills")!="./skills/") exit 1
         dp = get(r,4)
@@ -345,7 +345,7 @@ if ! cat "${MARKETPLACE}" "${PLUGIN_ROOT}/.codex-plugin/plugin.json" \
         if (field(dc,"claude")!="false" || field(dc,"codex")!="false" || field(dc,"cursor")!="false") exit 1
     }' >/dev/null 2>&1; then
     # Fall back to per-package diagnostics so failures name the exact broken package.
-    if ! cat "${MARKETPLACE}" "${PLUGIN_ROOT}/.codex-plugin/plugin.json" | star_json_awk 'END { r=stream(input); m=get(r,0); p=get(r,1); plugins=get(m,"plugins"); x=get(plugins,0); src=get(x,"source"); if(size(r)!=2 || field(m,"name")!="star" || size(plugins)!=1 || field(x,"name")!="star" || size(src)!=2 || field(src,"source")!="local" || field(src,"path")!="./.codex/plugins/star" || field(p,"name")!="star" || field(p,"skills")!="./skills/") exit 1 }' >/dev/null 2>&1; then
+    if ! cat "${MARKETPLACE}" "${PLUGIN_ROOT}/.codex-plugin/plugin.json" | star_json_awk 'END { r=stream(input); m=get(r,0); p=get(r,1); plugins=get(m,"plugins"); x=get(plugins,0); src=get(x,"source"); pi=get(p,"interface"); if(size(r)!=2 || field(m,"name")!="star" || size(plugins)!=1 || field(x,"name")!="star" || size(src)!=2 || field(src,"source")!="local" || field(src,"path")!="./.codex/plugins/star" || field(p,"name")!="star" || field(p,"skills")!="./skills/" || field(pi,"composerIcon")!="./assets/icon.png" || field(pi,"logo")!="./assets/icon.png") exit 1 }' >/dev/null 2>&1; then
         fail "Codex STAR plugin or marketplace metadata is invalid"
         plugin_errors=1
     fi
@@ -365,6 +365,11 @@ if ! cat "${MARKETPLACE}" "${PLUGIN_ROOT}/.codex-plugin/plugin.json" \
         fail ".devin/config.json does not turn off Devin's claude, codex and cursor imports"
         plugin_errors=1
     fi
+fi
+
+if [[ ! -s "${PLUGIN_ROOT}/assets/icon.png" ]]; then
+    fail "${PLUGIN_ROOT}/assets/icon.png is missing or empty"
+    plugin_errors=1
 fi
 
 if ! run_perl_report "Check 4b" -e '

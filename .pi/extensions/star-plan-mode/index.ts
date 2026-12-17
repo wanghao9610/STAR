@@ -71,7 +71,13 @@ export default function planModeExtension(pi: ExtensionAPI): void {
 		default: false,
 	});
 
+	function syncPlanModeEnv(): void {
+		if (planModeEnabled) process.env.STAR_PI_PLAN_MODE = "1";
+		else delete process.env.STAR_PI_PLAN_MODE;
+	}
+
 	function updateStatus(ctx: ExtensionContext): void {
+		syncPlanModeEnv();
 		// Footer status
 		if (executionMode && todoItems.length > 0) {
 			const completed = todoItems.filter((t) => t.completed).length;

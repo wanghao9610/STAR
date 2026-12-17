@@ -11,7 +11,7 @@
  *
  * Uses JSON mode to capture structured output from subagents.
  *
- * Vendored from pi's own examples/extensions/subagent (pi 0.84.1, MIT), with four
+ * Vendored from pi's own examples/extensions/subagent (pi 0.84.1, MIT), with five
  * deviations from upstream:
  *
  * 1. The tool is star_subagent, not subagent, so a user-level copy of the same example
@@ -23,7 +23,9 @@
  * 3. agentScope defaults to "project", not "user", because the roster this tool exists
  *    to reach is the one this repository ships in .pi/agents/. On the upstream default a
  *    fresh clone finds no agents at all.
- * 4. Signal termination is a failure, and cancellation escalates while the child is
+ * 4. The tool description states the parallel limits, so a run can fix its fan-out width
+ *    before the first dispatch instead of learning them from a failed call.
+ * 5. Signal termination is a failure, and cancellation escalates while the child is
  *    still running, clearing its timer and abort listener when the child exits.
  */
 
@@ -208,14 +210,15 @@ function getResultOutput(result: SingleResult): string {
 }
 
 function truncateParallelOutput(output: string): string {
-	const byteLength = Buffer.byteLength(output, "utf8");
-	if (byteLength <= PER_TASK_OUTPUT_CAP) return output;
+	const buf = Buffer.from(output, "utf8");
+	if (buf.length <= PER_TASK_OUTPUT_CAP) return output;
 
-	let truncated = output.slice(0, PER_TASK_OUTPUT_CAP);
-	while (Buffer.byteLength(truncated, "utf8") > PER_TASK_OUTPUT_CAP) {
-		truncated = truncated.slice(0, -1);
-	}
-	return `${truncated}\n\n[Output truncated: ${byteLength - Buffer.byteLength(truncated, "utf8")} bytes omitted. Full output preserved in tool details.]`;
+	let end = PER_TASK_OUTPUT_CAP;
+	// Step back over UTF-8 continuation bytes (10xxxxxx) and any incomplete
+	// leading multibyte sequence so truncation always lands on a character boundary.
+	while (end > 0 && (buf[end] & 0xc0) === 0x80) end--;
+	const truncated = buf.subarray(0, end).toString("utf8");
+	return `${truncated}\n\n[Output truncated: ${buf.length - end} bytes omitted. Full output preserved in tool details.]`;
 }
 
 type DisplayItem = { type: "text"; text: string } | { type: "toolCall"; name: string; args: Record<string, any> };
@@ -316,6 +319,7 @@ async function runSingleAgent(
 	}
 
 	const args: string[] = ["--mode", "json", "-p", "--no-session"];
+	if (process.env.STAR_PI_PLAN_MODE === "1") args.push("--star-plan");
 	const inheritsDispatchConfig = !requestedModel && !agent.model;
 	// An empty model string is no request: it inherits like an absent one.
 	const model = requestedModel || agent.model || dispatchDefaults.model;
@@ -332,7 +336,7 @@ async function runSingleAgent(
 		agent: agentName,
 		agentSource: agent.source,
 		task,
-		exitCode: 0,
+		exitCode: -1, // -1 while running; set to completion.exitCode on close
 		messages: [],
 		stderr: "",
 		usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0 },
@@ -359,11 +363,18 @@ async function runSingleAgent(
 
 		args.push(`Task: ${task}`);
 		const invocation = getPiInvocation(args);
-		const proc = spawn(invocation.command, invocation.args, {
-			cwd: cwd ?? defaultCwd,
-			shell: false,
-			stdio: ["ignore", "pipe", "pipe"],
-		});
+		let proc: ReturnType<typeof spawn>;
+		try {
+			proc = spawn(invocation.command, invocation.args, {
+				cwd: cwd ?? defaultCwd,
+				shell: false,
+				stdio: ["ignore", "pipe", "pipe"],
+			});
+		} catch (err) {
+			currentResult.exitCode = 1;
+			currentResult.stderr = `Subagent failed to start: ${err instanceof Error ? err.message : String(err)}`;
+			return currentResult;
+		}
 		let buffer = "";
 
 		const processLine = (line: string) => {
@@ -485,7 +496,7 @@ export default function (pi: ExtensionAPI) {
 		label: "STAR subagent",
 		description: [
 			"Delegate tasks to specialized subagents with isolated context.",
-			"Modes: single (agent + task), parallel (tasks array), chain (sequential with {previous} placeholder).",
+			`Modes: single (agent + task), parallel (tasks array; at most ${MAX_PARALLEL_TASKS} tasks, ${MAX_CONCURRENCY} running at once), chain (sequential with {previous} placeholder).`,
 			`Agent scope defaults to "project" — STAR's roster in ${CONFIG_DIR_NAME}/agents.`,
 			`Pass agentScope: "user" for ${path.join(getAgentDir(), "agents")}, or "both" for the two together.`,
 		].join(" "),

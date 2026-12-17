@@ -1267,6 +1267,41 @@ assertions=$((assertions + 1))
 [ "$(grep -cF './.dsh/hooks.json' "$dsh_home/cordis.patch.yml")" = 1 ] || fail 'dsh install duplicated entry'
 assertions=$((assertions + 1))
 [ "$(find "$dsh_home" -maxdepth 1 -name 'cordis.patch.yml.star-bak-*' | wc -l | tr -d ' ')" = 1 ] || fail 'dsh re-install created extra backup'
+case_ 'DSH install.sh ignores commented entries and split bridge/configPath across different list items'
+dsh_edge="$sandbox/dsh-edge"
+mkdir -p "$dsh_edge/profiles"
+cat > "$dsh_edge/cordis.patch.yml" <<'EOF'
+# - insert:
+#     - id: star-hooks
+#       name: '@deepseek-ai/dsh-hooks-claude-code'
+#       config:
+#         configPath: ./.dsh/hooks.json
+- insert:
+    - id: custom-hooks
+      name: '@deepseek-ai/dsh-hooks-claude-code'
+      config:
+        configPath: /etc/other-hooks.json
+    - id: other-plugin
+      name: '@other/plugin'
+      config:
+        configPath: ./.dsh/hooks.json
+EOF
+data=$(DSH_HOME="$dsh_edge" "$BASH" "$repo/.dsh/hooks/install.sh" 2>"$sandbox/stderr") || fail "dsh edge install failed: $(cat "$sandbox/stderr")"
+assert_contains 'Registered the STAR hook bridge'
+assert_contains 'dsh plugin --profile <name> add @deepseek-ai/dsh-hooks-claude-code'
+case_ 'DSH install.sh recognizes shared ./.dsh/hooks.json bridge from STAGE/STORY on same machine'
+dsh_shared="$sandbox/dsh-shared"
+mkdir -p "$dsh_shared/profiles/default/node_modules/@deepseek-ai/dsh-hooks-claude-code"
+cat > "$dsh_shared/cordis.patch.yml" <<'EOF'
+- insert:
+    - id: stage-hooks
+      name: '@deepseek-ai/dsh-hooks-claude-code'
+      config:
+        configPath: "./.dsh/hooks.json" # shared across family
+EOF
+data=$(DSH_HOME="$dsh_shared" "$BASH" "$repo/.dsh/hooks/install.sh" 2>"$sandbox/stderr") || fail "dsh shared install failed: $(cat "$sandbox/stderr")"
+assert_contains 'already registered'
+assert_contains 'Every profile already carries @deepseek-ai/dsh-hooks-claude-code.'
 
 kimi_install_home="$sandbox/kimi-install"
 mkdir -p "$kimi_install_home"
@@ -1293,6 +1328,29 @@ assert_contains 'Registered STAR project-memory hook'
 assert_contains 'Registered STAR commit guard'
 assertions=$((assertions + 1))
 [ "$(find "$kimi_install_home" -maxdepth 1 -name 'config.toml.star-bak-*' | wc -l | tr -d ' ')" = 2 ] || fail 'kimi partial install overwrote prior backup'
+case_ 'Kimi install.sh ignores commented hooks, honors quoted # strings, and coexists with STAGE/STORY'
+kimi_edge="$sandbox/kimi-edge"
+mkdir -p "$kimi_edge"
+cat > "$kimi_edge/config.toml" <<'EOF'
+# [[hooks]]
+# command = ".kimi-code/hooks/star_model_id.sh"
+[other]
+command = ".kimi-code/hooks/star_memory.sh"
+[[hooks]]
+event = "UserPromptSubmit"
+command = ".kimi-code/hooks/stage_model_id.sh"
+timeout = 10
+[[hooks]]
+event = "PreToolUse"
+command = "/tmp/dir#1/.kimi-code/hooks/star_commit_guard.sh" # active hook with # inside quotes
+timeout = 60
+EOF
+data=$(KIMI_CODE_HOME="$kimi_edge" "$BASH" "$repo/.kimi-code/hooks/install.sh" 2>"$sandbox/stderr") || fail "kimi edge install failed: $(cat "$sandbox/stderr")"
+assert_contains 'Registered STAR model_id provenance hook'
+assert_contains 'Registered STAR project-memory hook'
+assert_contains 'STAR commit guard already registered'
+assertions=$((assertions + 1))
+[ "$(grep -cE '^[[:space:]]*\[\[hooks\]\]' "$kimi_edge/config.toml")" = 4 ] || fail 'kimi edge install expected 4 active [[hooks]] blocks (2 existing + 2 added)'
 # Qwen permissions.allow covers the newer read-only scripts, and commit-guard configs declare 60s timeout.
 case_ 'Qwen settings.json allows newer read-only helper scripts'
 for script_name in validate.sh findings.sh review_state.sh source_state.sh; do

@@ -27,7 +27,7 @@ function apply(ctx) {
     // command/run log event must not duplicate it as `args`.
     recordInput: false,
     handler: ({ agent, rawInput }) => {
-      const request = rawInput.trim();
+      const request = (rawInput ?? "").trim();
       agent.followup({
         id: crypto.randomUUID(),
         role: "user",
@@ -51,7 +51,7 @@ function apply(ctx) {
     // message, so the command/run log event must not duplicate it as `args`.
     recordInput: false,
     handler: ({ agent, rawInput }) => {
-      const invocation = rawInput.trim();
+      const invocation = (rawInput ?? "").trim();
       agent.followup({
         id: crypto.randomUUID(),
         role: "user",

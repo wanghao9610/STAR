@@ -16,31 +16,11 @@
 - Writes are limited to: `${CODE_NAME}/`, `metds/codearc.md`, the `## Code Architecture` section of `AGENTS.md`, and `.cursor/rules/code-codearc.mdc` where `.cursor/rules/` exists. Never touch `metds/plans/*`.
 +++ 1
 - Writes are limited to: `${CODE_NAME}/`, `metds/codearc.md`, and the `## Code Architecture` section of `AGENTS.md`. Never touch `metds/plans/*`.
-### star-expt-digest/SKILL.md
---- 2
-Because this skill runs with `context: fork`, read its load-time arguments from `$ARGUMENTS`; an empty substitution means no argument. The fork has no user turn from which to recover them.
-
-+++ 0
-### star-expt-digest/SKILL.md
---- 1
-**Tier:** READ. Digest and `ledger` write only their own summary artifact and do not continue into a writing successor.
-+++ 1
-**Tier:** READ. Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. Digest and `ledger` write only their own summary artifact and do not continue into a writing successor.
-### star-flow-status/SKILL.md
---- 2
-Because this skill runs with `context: fork`, read its load-time arguments from `$ARGUMENTS`; an empty substitution means no argument. The fork has no user turn from which to recover them.
-
-+++ 0
 ### star-flow-status/SKILL.md
 --- 1
 1. **Strictly read-only.** Never create, edit, or delete any file — not plans, logs, or frontmatter. Do not use `star_questionnaire` or enter plan mode. If the user wants to act on what you show, point them at the right skill (`star-proj-adopt`, `star-idea-storm`, `star-plan-coach`, `star-refs-reviewer`, `star-code-architect`, `star-env-builder`, `star-plan-decomposer`, `star-plan-executor`, `star-code-reviewer`, `star-expt-analyst`, `star-expt-digest`, `star-plan-reviser`, `star-metd-summarize`, `star-code-release`).
 +++ 1
 1. **Strictly read-only.** Never create, edit, or delete any file — not plans, logs, or frontmatter. It asks no questions and stops at no confirmation point. If the user wants to act on what you show, point them at the right skill (`star-proj-adopt`, `star-idea-storm`, `star-plan-coach`, `star-refs-reviewer`, `star-code-architect`, `star-env-builder`, `star-plan-decomposer`, `star-plan-executor`, `star-code-reviewer`, `star-expt-analyst`, `star-expt-digest`, `star-plan-reviser`, `star-metd-summarize`, `star-code-release`).
-### star-flow-status/SKILL.md
---- 1
-**Tier:** READ. The run remains strictly read-only. Follow `references/status_spec.md` (Chinese: `references/status_spec_zh.md`) for status, coverage, and priority.
-+++ 1
-**Tier:** READ. Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. The run remains strictly read-only. Follow `references/status_spec.md` (Chinese: `references/status_spec_zh.md`) for status, coverage, and priority.
 ### star-idea-storm/SKILL.md
 --- 1
 2. **One question at a time, via `star_questionnaire`**: Deliver every coaching question through the `star_questionnaire` tool — one question per call, waiting for the answer before sending the next. Never dump multiple questions as a plain-text list in one message. Give each question 2–4 short, concrete options from the question bank and what the user has already said, with your recommendation marked — the built-in "Other" field always lets the user answer freely. **Each option says what it would put in the idea file**, not just what it is called (conventions §7.3) — for a candidate direction, what it commits the idea to and what it drops. Anchor a question that builds on an earlier answer in one clause (§7.10). Exception: questions too open for meaningful candidates (e.g., the initial seed) may be asked as plain text.
@@ -67,12 +47,10 @@ When all sections are `done` (or `skipped`): Before listing anything, send the r
 +++ 1
 - Every question goes through `star_questionnaire` — still one at a time. **Where the material a question is about does not fit in its options** — the sub-plan list, a sub-plan draft, the drafted parent index, the rubric failures — it goes in the text of the same message, above the call, and the options carry only the answers. Either way the two travel together with nothing between them: a message that reaches the user as bare options has lost the material, not condensed it.
 ### star-plan-executor/SKILL.md
---- 2
+--- 1
 2. **Make the plan visible, then proceed within scope.** Convert the sub-plan into an `EXEC_PLAN` whose actions each name files, commands, artifacts, and the action's own check. Use `EnterPlanMode` / `ExitPlanMode` only when a material decision remains unresolved; otherwise present the plan in commentary and continue without another approval gate. Invoking this executor authorizes ordinary in-scope implementation and light validation; request new direction only when a decision would materially change scope or require new authority.
-3. **Keep execution with one owner.** The agent owning the execute-and-verify phase performs sequential and tightly coupled actions locally. Delegate only bounded work that materially benefits from independent context or parallel execution; implementation uses EXEC, read-only collection uses READ, and independent design review uses PLAN (conventions §10.8). Do not hand an action through another implementation layer merely to repeat the same EXEC assignment. Give each delegate the narrow brief in `references/agent_dispatch_spec.md`; the phase owner integrates results and verifies inspectable original command/result evidence, re-running only stale, missing or integration-affected checks. The action-start snapshots and failure rules in that reference also bind local execution and preserve pre-existing work and raw evidence.
-+++ 2
++++ 1
 2. **Make the plan visible, then proceed within scope.** Build and present the concrete `EXEC_PLAN`. `/star-plan` is the user's switch, not a tool this skill can invoke; do not require it or create a general approval gate. Use `star_questionnaire` only for a material decision that remains unresolved. Ordinary in-scope implementation and light validation are already authorized.
-3. **Keep execution with one owner.** The agent owning the execute-and-verify phase performs sequential and tightly coupled actions locally. Delegate only bounded work that materially benefits from independent context or parallel execution; implementation uses EXEC, read-only collection uses READ, and independent design review uses PLAN (conventions §10.8). Do not hand an action through another implementation layer merely to repeat the same EXEC assignment. Give each delegate the narrow brief in `references/agent_dispatch_spec.md`; the phase owner integrates results and verifies inspectable original command/result evidence, re-running only stale, missing or integration-affected checks. The action-start snapshots and failure rules in that reference also bind local execution and preserve pre-existing work and raw evidence.
 ### star-plan-executor/SKILL.md
 --- 1
 1. Draft EXEC_PLAN in the current mode when target, research scope, acceptance, key inputs, cost, and authority are settled. Use `EnterPlanMode` for material workflow choices still needing the user, and follow any active host approval requirement.
@@ -93,8 +71,3 @@ When all sections are `done` (or `skipped`): Before listing anything, send the r
 1. Choose local execution or delegation per `references/agent_dispatch_spec.md`; when delegating a work unit, dispatch one `star_subagent` subagent (`subagent_type: general-purpose`, or `Explore` when the step is read-only orientation) with the brief in `references/agent_dispatch_spec.md`: the unit's goal and member action numbers, the exact files to touch, the resolved interpreter path, each member check and the unit's final check, and "do **only** this scope; return a structured result (changed / ran / check / blockers / handoff / model)".
 +++ 1
 1. Call `star_subagent` with `agent: "star-implementer"` for implementation or `agent: "star-collector"` for read-only orientation, the applicable tier `model`, and `references/agent_dispatch_spec.md` plus exact scope, interpreter, check, and structured return contract.
-### star-plan-executor/SKILL.md
---- 1
-The active executor retains responsibility for the user's execution goal. Before a heavy launch or merge, run the shared `review_state.sh --root <run-checkout> check <run>` check (conventions §2). Reuse a passing current receipt; otherwise use the Skill tool to obtain `star-code-reviewer` for this leaf, or remediate a blocked review before recording a new passing receipt. Pass the existing execution goal and authority, and require the reviewer to return its evidence and control here. A standalone review-only request has no continuation.
-+++ 1
-The active executor retains responsibility for the user's execution goal. Before a heavy launch or merge, run the shared `review_state.sh --root <run-checkout> check <run>` check (conventions §2). Reuse a passing current receipt; otherwise obtain `star-code-reviewer` for this leaf through this host's skill invocation, or remediate a blocked review before recording a new passing receipt. Pass the existing execution goal and authority, and require the reviewer to return its evidence and control here. A standalone review-only request has no continuation.

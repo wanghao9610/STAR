@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { getEventListeners, once } from "node:events";
+import { EventEmitter, getEventListeners, once } from "node:events";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -94,13 +94,66 @@ test("removes the abort listener and cancels escalation after the child exits", 
 	assert.deepEqual(sentSignals, ["SIGTERM"]);
 });
 
-test("reports a failed spawn", { timeout: 2000 }, async (t) => {
-	const proc = trackChild(t, spawn("star-subagent-command-that-does-not-exist", [], { stdio: "ignore" }));
-	const result = await waitForChildProcess(proc);
+test("reports a failed spawn and cleans up the abort listener", { timeout: 2000 }, async (t) => {
+	await t.test("synthetic error event", async () => {
+		const proc = Object.assign(new EventEmitter(), {
+			exitCode: null,
+			signalCode: null,
+			kill: () => false,
+		});
+		const controller = new AbortController();
+		const completion = waitForChildProcess(proc, controller.signal);
+		assert.equal(getEventListeners(controller.signal, "abort").length, 1);
 
-	assert.equal(result.exitCode, 1);
-	assert.equal(result.signal, null);
-	assert.match(result.diagnostic ?? "", /ENOENT|star-subagent-command-that-does-not-exist/);
+		proc.emit("error", new Error("spawn ENOENT"));
+		const result = await completion;
+
+		assert.deepEqual(result, {
+			exitCode: 1,
+			signal: null,
+			wasAborted: false,
+			diagnostic: "Subagent failed to start: spawn ENOENT",
+		});
+		assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+	});
+
+	await t.test("missing executable", async () => {
+		const proc = trackChild(t, spawn("star-subagent-command-that-does-not-exist", [], { stdio: "ignore" }));
+		const result = await waitForChildProcess(proc);
+
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.signal, null);
+		assert.match(result.diagnostic ?? "", /Subagent failed to start:.*(ENOENT|star-subagent-command-that-does-not-exist)/);
+	});
+});
+
+test("resolves immediately when the child has already exited", { timeout: 2000 }, async (t) => {
+	await t.test("already exited normally", async () => {
+		const proc = Object.assign(new EventEmitter(), {
+			exitCode: 0,
+			signalCode: null,
+			kill: () => false,
+		});
+		const result = await waitForChildProcess(proc);
+		assert.deepEqual(result, { exitCode: 0, signal: null, wasAborted: false, diagnostic: undefined });
+	});
+
+	await t.test("already terminated by signal with an aborted controller", async () => {
+		const proc = Object.assign(new EventEmitter(), {
+			exitCode: null,
+			signalCode: "SIGTERM",
+			kill: () => false,
+		});
+		const controller = new AbortController();
+		controller.abort();
+		const result = await waitForChildProcess(proc, controller.signal);
+		assert.deepEqual(result, {
+			exitCode: 1,
+			signal: "SIGTERM",
+			wasAborted: true,
+			diagnostic: "Subagent terminated by signal SIGTERM.",
+		});
+	});
 });
 
 test("honors an already-aborted signal", { timeout: 2000 }, async (t) => {

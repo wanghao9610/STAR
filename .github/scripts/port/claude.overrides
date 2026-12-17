@@ -7,22 +7,10 @@
 +++ 1
 5. **The main agent orchestrates and verifies; subagents execute.** Surveys go to read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty); migrations go to `Agent` subagents (`subagent_type: general-purpose`, `model:` the EXEC tier value read from `.env`, omitted when that key is empty) whose writes are limited to their own group's files. Both carry disjoint file ownership and structured returns. The main agent re-runs every check itself (never trusts a self-reported pass; a migration's checks are cheap, so this skill does not take conventions §6.3's evidence-acceptance route), commits once per verified group, retries ≤2, and restores what still fails. Spec: `references/orchestration_spec.md`.
 ### star-code-architect/SKILL.md
---- 2
-2. Interpret the argument: a GitHub URL → Branch A with Steps A1–A3 skipped; a `PLAN_NAME` (slug / numeric prefix / filename, matched against `metds/plans/*_plan.md`) → that plan drives the run; none → use the root plan (single-digit prefix `[0-9]_*_plan.md`; if several, ask which one).
-3. With no plan and no URL: when `${CODE_NAME}/` already holds real code, skip this question — Branch B organizes what exists and needs no plan, and this is the state `star-proj-adopt` routes in from. Otherwise ask: *run `star-plan-coach` first (recommended)* / *provide a GitHub URL* / *describe the topic now and search from that*.
-+++ 2
-2. Interpret the argument: a GitHub URL → Branch A with Steps A1–A3 skipped; a `PLAN_NAME` (slug / numeric prefix / filename, matched against `metds/plans/*_plan.md`) → that plan drives the run; none → use the root plan (single-digit prefix `[0-9]_*_plan.md`; if several, ask which via AskUserQuestion).
-3. With no plan and no URL: when `${CODE_NAME}/` already holds real code, skip this question — Branch B organizes what exists and needs no plan, and this is the state `star-proj-adopt` routes in from. Otherwise ask via AskUserQuestion: *run `star-plan-coach` first (recommended)* / *provide a GitHub URL* / *describe the topic now and search from that*.
-### star-code-architect/SKILL.md
 --- 1
 Work through the topics in `references/survey_spec.md` — structure & dependencies, config system, data pipeline, train/eval entrypoints, scripts & tools, tests & docs — read-only, sequentially by default; when a bounded area meets the delegation rule, dispatch a read-only sub-agent on the READ tier's model. Merge the area reports into the **repo map**: module inventory, dependency direction, ranked suspicious patterns (only those that would motivate a migration item).
 +++ 1
 Dispatch read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty), one per topic — structure & dependencies, config system, data pipeline, train/eval entrypoints, scripts & tools, tests & docs — run in parallel, each returning the structured report in `references/survey_spec.md`. The main agent merges them into the **repo map**: module inventory, dependency direction, ranked suspicious patterns (only those that would motivate a migration item).
-### star-code-architect/SKILL.md
---- 1
-Show the architecture summary and numbered migration table. Apply any clear selection or approval already given for this exact table. If items remain unsettled, ask one question over the visible list using conventions §7.13; only settled items become the work list. "No migrations" is a valid outcome → skip to C4.
-+++ 1
-Show the architecture summary and numbered migration table. Apply any clear selection or approval already given for this exact table. If items remain unsettled, ask once via AskUserQuestion over the visible list using conventions §7.13; only settled items become the work list. "No migrations" is a valid outcome → skip to C4.
 ### star-code-architect/SKILL.md
 --- 1
 Partition approved items into groups with **disjoint file ownership** (`references/orchestration_spec.md`); order dependent groups upstream-first. Execute group by group — delegating each bounded group that meets the delegation rule by dispatching a writing sub-agent on the EXEC tier's model, locally otherwise — under the brief: scope verbatim ("ONLY these items"), explicit file list, mechanical moves + import fixes only, no opportunistic edits, runtime via `.env`'s interpreter (conventions §3), structured result (`changed` / `ran` / `check` / `blockers`). After each group, **re-verify yourself** (compileall, import sweep, quick tests where runnable), then commit: `star-code-architect: migrate <ids> — <summary>`, staging only this skill's paths. Fail → feed the failure back, retry ≤2 → still failing: restore the group's paths via git, mark the items `blocked` in the migration record, continue with other groups.
@@ -71,33 +59,6 @@ One `Agent` subagent (`subagent_type: Explore`, `model:` the READ tier value rea
 一条关注点一个 `Agent` subagent（`subagent_type: Explore`、`model:` 取从 `.env` 读到的 READ 档值，该键为空时不带这个参数），并行派发（它们互相不会写到同一个文件，所以这里并行是安全的——但不是哪里都安全：并行去抓取远端的子代理，共用同一份按 host 的请求预算，规约 §6.9）：
 ### star-code-release/SKILL.md
 --- 1
-2. Interpret the argument: `gather` / `polish` / `readme` / `check` → that phase alone; no argument → the full pass in order; anything else → name the four phases and ask one direct question about which was meant.
-+++ 1
-2. Interpret the argument: `gather` / `polish` / `readme` / `check` → that phase alone; no argument → the full pass in order; anything else → name the four phases and ask via AskUserQuestion which was meant.
-### star-code-release/SKILL.md
---- 1
-4. Compiling with gaps is normal — the gaps become README TODOs — but the user sees the table first. When most sources are absent, say plainly that compiling now gives mostly TODOs, and offer with one direct question: *run the producers first (recommended, name them)* / *compile what exists anyway*.
-+++ 1
-4. Compiling with gaps is normal — the gaps become README TODOs — but the user sees the table first. When most sources are absent, say plainly that compiling now gives mostly TODOs, and offer via AskUserQuestion: *run the producers first (recommended, name them)* / *compile what exists anyway*.
-### star-code-release/SKILL.md
---- 1
-5. Present the promotion table — path, evidence, destination, action, risk — and apply any row selection already authorized. If the move set remains unresolved, ask one question over the visible list under conventions §7.13. Approving nothing is valid → skip to Step 2.
-+++ 1
-5. Present the promotion table — path, evidence, destination, action, risk — and apply any row selection already authorized. If the move set remains unresolved, ask once via AskUserQuestion over the visible list under conventions §7.13. Approving nothing is valid → skip to Step 2.
-### star-code-release/SKILL.md
---- 1
-3. Apply routine behavior-preserving findings covered by the requested `polish` or full run. Put any material or destructive finding in a numbered visible list and ask once under conventions §7.13 unless that exact change is already authorized. Re-run `compileall` on each touched file; revert and mark a failed fix.
-+++ 1
-3. Apply routine behavior-preserving findings covered by the requested `polish` or full run. Put any material or destructive finding in a numbered visible list and ask once via AskUserQuestion under conventions §7.13 unless that exact change is already authorized. Re-run `compileall` on each touched file; revert and mark a failed fix.
-### star-code-release/SKILL.md
---- 2
-   - **Carries this skill's generated marker** → show one section-level change list. An explicit request to update this generated README authorizes the listed compile; otherwise ask once over unresolved sections. A section changed by hand defaults to **keep**.
-   - **Is STAR's own template README** → a clear request to replace the template with the project README authorizes replacement; otherwise show the consequence and ask once. Keep the "Built with STAR" footer.
-+++ 2
-   - **Carries this skill's generated marker** → show one section-level change list. An explicit request to update this generated README authorizes the listed compile; otherwise ask once via AskUserQuestion over unresolved sections. A section changed by hand defaults to **keep**.
-   - **Is STAR's own template README** → a clear request to replace the template with the project README authorizes replacement; otherwise show the consequence and ask once via AskUserQuestion. Keep the "Built with STAR" footer.
-### star-code-release/SKILL.md
---- 1
 - Apply conventions §7.2, §7.7, and §7.13 to unresolved decisions. A clear request for the phase and exact write scope is authorization; do not repeat it. Ask only for an ambiguous phase, compiling despite missing key sources, an unsettled promotion set, a material polish change, or an overwrite not already specifically authorized.
 +++ 1
 - Apply conventions §7.2, §7.7, and §7.13 to unresolved decisions. A clear request for the phase and exact write scope is authorization; do not repeat it. Ask through AskUserQuestion only for an ambiguous phase, compiling despite missing key sources, an unsettled promotion set, a material polish change, or an overwrite not already specifically authorized; use concise plain text if that tool is unavailable.
@@ -108,34 +69,14 @@ One `Agent` subagent (`subagent_type: Explore`, `model:` the READ tier value rea
 2. **Find wide, verify before reporting.** When available, use read-only `Agent` collectors (`subagent_type: Explore`, `model:` the READ tier value, omitted when empty) from a context not party to the code under review, and size the fan-out to the scope. Every delegate follows `references/review_rubric.md`, never writes, and never grades the overall verdict. Independent review remains the goal; if `Agent` is unavailable, perform one local pass, record that limitation, and do not repeatedly ask for unavailable tooling. Re-read the cited code for every blocker/major finding before it enters the report; downgrade or drop what does not hold up.
 ### star-code-reviewer/SKILL.md
 --- 1
-   - Nothing matches → list the nearest plan and path candidates and ask one direct question.
-+++ 1
-   - Nothing matches → list the nearest plan and path candidates and ask one direct question via AskUserQuestion.
-### star-code-reviewer/SKILL.md
---- 1
 - **How many is the main agent's call**, sized to the work (conventions §6.2): read-only collectors on the READ tier's model, run in parallel, each given the rubric, the review rule digest built at Step 1 — the same block, verbatim, for all of them — and its exact file list, returning the structured finding format in `references/review_rubric.md`. Collectors never write, never review outside their file list, never grade the overall verdict. One collector can carry a coherent scope up to roughly 50 files; past that, partition package by package in groups of 10–15, so a 60-file tree goes to four or five collectors rather than sixty. A package that hangs together may run longer instead of being cut only to hit a group size.
 +++ 1
 - **How many is the main agent's call**, sized to the work (conventions §6.2): read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value, omitted when empty) run in parallel, each given the rubric, the review rule digest built at Step 1 — the same block, verbatim, for all of them — and its exact file list, returning the structured finding format in `references/review_rubric.md`. Collectors never write, never review outside their file list, never grade the overall verdict. One collector can carry a coherent scope up to roughly 50 files; past that, partition package by package in groups of 10–15, so a 60-file tree goes to four or five collectors rather than sixty. A package that hangs together may run longer instead of being cut only to hit a group size.
 ### star-code-reviewer/SKILL.md
 --- 1
-3. Before applying authorized fixes, name each by `file:line` and concrete change. If the user requested fixes but left their scope unresolved, put the concrete eligible list on the page and ask once under conventions §7.13; do not ask a review-only user whether to broaden the task. A deletion or overwrite requires its own specific authority, and an existing applicable decision is reused.
-+++ 1
-3. Before applying authorized fixes, name each by `file:line` and concrete change. If the user requested fixes but left their scope unresolved, put the concrete eligible list on the page and ask once via AskUserQuestion under conventions §7.13; do not ask a review-only user whether to broaden the task. A deletion or overwrite requires its own specific authority, and an existing applicable decision is reused.
-### star-code-reviewer/SKILL.md
---- 1
 - Existing explicit fix authorization applies across finding severities within its scope; do not ask again because a finding is `blocker` or `major`. If fix scope remains unresolved after a fix request, show the concrete list above one question (conventions §7.13). Review-only requests are never converted into that question or into writes. The report follows the plan's frontmatter `language` in plan mode, else the resolved reply language.
 +++ 1
 - Existing explicit fix authorization applies across finding severities within its scope; do not ask again because a finding is `blocker` or `major`. If fix scope remains unresolved after a fix request, show the concrete list above one AskUserQuestion (conventions §7.13), with concise plain text as fallback when unavailable. Review-only requests are never converted into that question or into writes. The report follows the plan's frontmatter `language` in plan mode, else the resolved reply language.
-### star-env-builder/SKILL.md
---- 1
-2. **Show the install plan; ask only for unresolved material choices.** A clear request to build or extend the named environment authorizes the matching plan once its dependencies and cost stay within that request. Ask when the target, dependency set, CUDA choice, cost, or treatment of an existing environment remains unresolved; everything settled runs autonomously.
-+++ 1
-2. **Show the install plan; ask only for unresolved material choices.** A clear request to build or extend the named environment authorizes the matching plan once its dependencies and cost stay within that request. Ask via AskUserQuestion when the target, dependency set, CUDA choice, cost, or treatment of an existing environment remains unresolved; everything settled runs autonomously.
-### star-env-builder/SKILL.md
---- 1
-Present the backend, environment, Python version, dependency source, package counts and pins, torch↔CUDA match, rough large-wheel download size, conda-only items, and unresolved conflicts. If the request already authorizes this exact plan and introduces no new material cost or choice, proceed and record that authorization. Otherwise ask once to build, adjust, or abort. Never hide an uncertainty.
-+++ 1
-Present the backend, environment, Python version, dependency source, package counts and pins, torch↔CUDA match, rough large-wheel download size, conda-only items, and unresolved conflicts. If the request already authorizes this exact plan and introduces no new material cost or choice, proceed and record that authorization. Otherwise ask once via AskUserQuestion to build, adjust, or abort. Never hide an uncertainty.
 ### star-env-builder/SKILL.md
 --- 1
 - Apply conventions §7.2 and §7.7. Existing authorization of the same target, package set, and disclosed cost remains valid; ask one concrete question only when one of those material inputs is still unresolved.
@@ -147,11 +88,9 @@ Present the backend, environment, Python version, dependency source, package cou
 +++ 1
 2. **Read wide, verify every number before it enters the report.** Collection may fan out to read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty), but the main agent re-opens the cited file at the cited line for every number and every blocker/major observation before the report keeps it; what does not hold up is downgraded or dropped. A number in a report gets quoted into a paper.
 ### star-expt-analyst/SKILL.md
---- 2
-   - No argument → list every `wkdrs/*/EXEC_LOG.md` with its run name, source plan, and log `status`, and ask one direct question about which to analyze.
+--- 1
    - Nothing matches → list the nearest plan and run candidates and ask one direct question.
-+++ 2
-   - No argument → list every `wkdrs/*/EXEC_LOG.md` with its run name, source plan, and log `status`, and ask via AskUserQuestion which to analyze.
++++ 1
    - Nothing matches → list the nearest plan and run candidates and ask.
 ### star-expt-analyst/SKILL.md
 --- 1
@@ -175,17 +114,14 @@ A programme of ≤ ~6 reports is usually simplest to read in the main agent. Abo
 +++ 1
 一次汇总涉及 ≤ ~6 份报告时通常由主 agent 直接读更省事。多于这个数，就把**报告路径**切分给只读 `Agent` subagent（`subagent_type: Explore`、`model:` 取从 `.env` 读到的 READ 档值，该键为空时不带这个参数），并行派发，每个拿到确切清单和下面这份返回格式：
 ### star-expt-digest/SKILL.md
---- 1
-**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
-+++ 3
+--- 2
+Invocation: `star-expt-digest [PLAN_NAME | <N>d | <YYYY-MM-DD> | all | ledger] [DESCRIPTION]`. Resolve `ledger` before loading window rules. Otherwise a plan covers its family, a duration or date sets a window, `all` covers history, and no argument resumes after the newest `covers.through` among `incremental`, `window` and `all` digests. Natural language may set emphasis but does not silently change the resolved scope.
+
++++ 4
+Invocation: `star-expt-digest [PLAN_NAME | <N>d | <YYYY-MM-DD> | all | ledger] [DESCRIPTION]`. Resolve `ledger` before loading window rules. Otherwise a plan covers its family, a duration or date sets a window, `all` covers history, and no argument resumes after the newest `covers.through` among `incremental`, `window` and `all` digests. Natural language may set emphasis but does not silently change the resolved scope.
+
 Because this skill runs with `context: fork`, read its load-time arguments from `$ARGUMENTS`; an empty substitution means no argument. The fork has no user turn from which to recover them.
 
-**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
-### star-expt-digest/SKILL.md
---- 1
-**Tier:** READ. Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. Digest and `ledger` write only their own summary artifact and do not continue into a writing successor.
-+++ 1
-**Tier:** READ. Digest and `ledger` write only their own summary artifact and do not continue into a writing successor.
 ### star-expt-digest/SKILL.md
 --- 2
 - Ask one direct question at a time where the workflow calls for it (an ambiguous plan name, an argument that parses as neither a window nor a plan) and require an explicit answer. Since the skill writes nothing outside its own digest, there is no confirmation point — but for the same reason, never state or imply that a plan, a status, a report, or the results table was changed.
@@ -195,22 +131,14 @@ Because this skill runs with `context: fork`, read its load-time arguments from 
 - Never present a provisional number as a result in chat either. If the digest tagged it unverified, the reply says so too.
 - Reply in the language the paragraph at the top of this file resolved — `STAR_LANG` where it is set, the dialogue otherwise — and load the `*_zh.md` resources when that language is Chinese. This run is forked: its reply reaches the user through whatever invoked it, which changes nothing about the language it is written in. Keep technical terms — metric names, log keys, file paths, run names — in English inside Chinese digests.
 ### star-flow-status/SKILL.md
---- 1
-**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
-+++ 3
+--- 2
+Invocation: `star-flow-status [PLAN_NAME] [DESCRIPTION]`. A plan name limits the tree and coverage checks to its subtree; no target reports the whole flow. Natural language may set the report's emphasis but never changes the deterministic next-action priority. This invocation is read-only and ends after the status report.
+
++++ 4
+Invocation: `star-flow-status [PLAN_NAME] [DESCRIPTION]`. A plan name limits the tree and coverage checks to its subtree; no target reports the whole flow. Natural language may set the report's emphasis but never changes the deterministic next-action priority. This invocation is read-only and ends after the status report.
+
 Because this skill runs with `context: fork`, read its load-time arguments from `$ARGUMENTS`; an empty substitution means no argument. The fork has no user turn from which to recover them.
 
-**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
-### star-flow-status/SKILL.md
---- 1
-1. **Strictly read-only.** Never create, edit, or delete any file — not plans, logs, or frontmatter. Do not use your plan tool or your question tool. If the user wants to act on what you show, point them at the right skill (`star-proj-adopt`, `star-idea-storm`, `star-plan-coach`, `star-refs-reviewer`, `star-code-architect`, `star-env-builder`, `star-plan-decomposer`, `star-plan-executor`, `star-code-reviewer`, `star-expt-analyst`, `star-expt-digest`, `star-plan-reviser`, `star-metd-summarize`, `star-code-release`).
-+++ 1
-1. **Strictly read-only.** Never create, edit, or delete any file — not plans, logs, or frontmatter. Do not use AskUserQuestion or enter plan mode. If the user wants to act on what you show, point them at the right skill (`star-proj-adopt`, `star-idea-storm`, `star-plan-coach`, `star-refs-reviewer`, `star-code-architect`, `star-env-builder`, `star-plan-decomposer`, `star-plan-executor`, `star-code-reviewer`, `star-expt-analyst`, `star-expt-digest`, `star-plan-reviser`, `star-metd-summarize`, `star-code-release`).
-### star-flow-status/SKILL.md
---- 1
-**Tier:** READ. Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. The run remains strictly read-only. Follow `references/status_spec.md` (Chinese: `references/status_spec_zh.md`) for status, coverage, and priority.
-+++ 1
-**Tier:** READ. The run remains strictly read-only. Follow `references/status_spec.md` (Chinese: `references/status_spec_zh.md`) for status, coverage, and priority.
 ### star-flow-status/SKILL.md
 --- 1
 The plan inventory must remain project-wide because `parent:` resolution needs every node. After resolving a requested subtree, `--runs <dirs>` may narrow run bodies while retaining all plan frontmatter and project listings; use it only when needed. Re-open only content the scan omitted or a section that must be quoted. If the script fails, read the same files directly and state the fallback.
@@ -222,17 +150,10 @@ The plan inventory must remain project-wide because `parent:` resolution needs e
 +++ 1
 2. **One question at a time, via AskUserQuestion**: Deliver every coaching question through the AskUserQuestion tool — one question per call, waiting for the answer before sending the next. Never dump multiple questions as a plain-text list in one message. Give each question 2–4 short, concrete options from the question bank and what the user has already said, with your recommendation marked — the built-in "Other" field always lets the user answer freely. **Each option says what it would put in the idea file**, not just what it is called (conventions §7.3) — for a candidate direction, what it commits the idea to and what it drops. Anchor a question that builds on an earlier answer in one clause (§7.10). Exception: questions too open for meaningful candidates (e.g., the initial seed) may be asked as plain text.
 ### star-idea-storm/SKILL.md
---- 2
-2. **An `IDEA_NAME`** → resume from the first non-`done` stage. If it is finalized, reopen only when the request says to revisit it; otherwise ask whether to reopen or route to `star-plan-coach <slug>`.
-3. No argument → resume the single unfinished idea. If several exist, ask which; if none exists, ask for the seed.
-+++ 2
-2. **An `IDEA_NAME`** → resume from the first non-`done` stage. If it is finalized, reopen only when the request says to revisit it; otherwise ask via AskUserQuestion whether to reopen or route to `star-plan-coach <slug>`.
-3. No argument → resume the single unfinished idea. If several exist, ask which via AskUserQuestion; if none exists, ask for the seed in plain text.
-### star-idea-storm/SKILL.md
 --- 1
-Generate 3–5 distinct candidate directions with a research question, bet, novelty, and nearest area. Apply any selection already stated; otherwise present one table and ask once which 2–4 to scan, marking recommendations. Keep dropped candidates in §2 as `not scanned`.
+3. No argument → resume the single unfinished idea. If several exist, ask which; if none exists, ask for the seed.
 +++ 1
-Generate 3–5 distinct candidate directions with a research question, bet, novelty, and nearest area. Apply any selection already stated; otherwise present one table and ask once via AskUserQuestion which 2–4 to scan, marking recommendations. Keep dropped candidates in §2 as `not scanned`.
+3. No argument → resume the single unfinished idea. If several exist, ask which via AskUserQuestion; if none exists, ask for the seed in plain text.
 ### star-idea-storm/SKILL.md
 --- 1
 Per kept direction, per `references/scan_policy.md` (Chinese dialogue: `references/scan_policy_zh.md`): build 2–3 queries, run them across the Semantic Scholar / arXiv / DBLP search endpoints plus web search, and collect 8–15 papers (title / venue / year / citations / one-clause relevance / record URL). Write that direction's §3 block as soon as its scan finishes: the scan table, a note on how crowded the area is (publication rate and trajectory, venues, named groups if evident, survey existence), the 3 closest works with what each one's abstract does **not** claim, and the apparent gap. Default depth is title + abstract; deepen — intro and related-work first paragraph of that direction's top-3 — only when the user names a direction or a gap claim decides between finalists, and record it in the block's `depth:` line. Scan with delegation where it helps — when several kept directions can be scanned independently and read-only. For each selected direction, dispatch a read-only sub-agent on the READ tier's model (conventions §10.8), where the harness can name one; one direction per agent, each returning the collector format in `references/scan_policy.md` — the briefing, and each agent's share of the rate budget, are built by the main agent, never by the agent. Write the file from the main agent, which also owns every judgment line. Surprises — crowded where empty was expected, a same-question preprint from the last 6 months — are reported the moment they are found, not at stage end. A failed search is reported as failed, never padded.
@@ -240,36 +161,19 @@ Per kept direction, per `references/scan_policy.md` (Chinese dialogue: `referenc
 Per kept direction, per `references/scan_policy.md` (Chinese dialogue: `references/scan_policy_zh.md`): build 2–3 queries, run them across the Semantic Scholar / arXiv / DBLP search endpoints plus web search, and collect 8–15 papers (title / venue / year / citations / one-clause relevance / record URL). Write that direction's §3 block as soon as its scan finishes: the scan table, a note on how crowded the area is (publication rate and trajectory, venues, named groups if evident, survey existence), the 3 closest works with what each one's abstract does **not** claim, and the apparent gap. Default depth is title + abstract; deepen — intro and related-work first paragraph of that direction's top-3 — only when the user names a direction or a gap claim decides between finalists, and record it in the block's `depth:` line. Scanning may fan out to read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty), run in parallel, one direction each, each returning the collector format in `references/scan_policy.md` — the briefing, and each collector's share of the rate budget, are built by the main agent, never by the collector; the main agent writes the file and owns every judgment line. Surprises — crowded where empty was expected, a same-question preprint from the last 6 months — are reported the moment they are found, not at stage end. A failed search is reported as failed, never padded.
 ### star-idea-storm/SKILL.md
 --- 1
-Check the draft against the rubric's topic-statement test and show the failing items, ranked by importance. Apply fixes or accepted exceptions already directed. If finalization is not yet authorized, show the draft and ask once; then write §5 and set `finalized: <date>`. Reopening Stage 4 or 5 clears it.
-+++ 1
-Check the draft against the rubric's topic-statement test and show the failing items, ranked by importance. Apply fixes or accepted exceptions already directed. If finalization is not yet authorized, show the draft and ask once via AskUserQuestion; then write §5 and set `finalized: <date>`. Reopening Stage 4 or 5 clears it.
-### star-idea-storm/SKILL.md
---- 1
 - Ask one coaching question at a time only when its research choice remains unresolved. A direction set or final decision already supplied in the request or session is recorded and not asked again.
 +++ 1
 - Ask one coaching question at a time through AskUserQuestion only when its research choice remains unresolved; use concise plain text when the tool is unavailable. A direction set or final decision already supplied in the request or session is recorded and not asked again.
 ### star-metd-summarize/SKILL.md
 --- 1
-2. Interpret the argument: one of the five targets (`overview`, `dataset`, `framework`, `training`, `evaluation`) → that document; no argument → all five in dependency order (`overview` last: it links the other four); anything else → name the five valid targets and ask one direct question about which was meant.
-+++ 1
-2. Interpret the argument: one of the five targets (`overview`, `dataset`, `framework`, `training`, `evaluation`) → that document; no argument → all five in dependency order (`overview` last: it links the other four); anything else → name the five valid targets and ask via AskUserQuestion which was meant.
-### star-metd-summarize/SKILL.md
---- 2
-- **One document set describes one method.** If the tree has several unrelated roots, say so and ask one direct question about which root's subtree these documents describe; the answer scopes the whole run.
 - **Readiness check — compile only a determined method.** The scoped tree is ready only when every top-level plan carries `finalized:`, every live leaf is terminal — `exec_status: done`, or `abandoned` for a direction its own kill-criterion closed — and no live node's `## Sub-plans` still holds an outline line (conventions §0): a unit not yet expanded into a file is planned work whose method does not exist yet. A node carrying `dropped:` with everything under it, and any `abandoned` leaf, contribute nothing to any document — a closed direction is not part of the method that was determined, and its negative result lives in that run's analysis report. Neither holds this check shut either. Anything less: compile nothing, list what is open (each leaf not yet terminal with its `exec_status`, each top-level plan missing `finalized:`), and route it — unexecuted or blocked leaves to `star-plan-executor`, an unfinalized top-level plan to `star-plan-coach`, the whole picture to `star-flow-status` — then stop. Past it there is one path: the user, shown exactly what is unfinished, explicitly chooses, asked one direct question, to compile a draft anyway — then every passage from an unfinished leaf carries the not-yet-verified mark (Step 3).
-+++ 2
-- **One document set describes one method.** If the tree has several unrelated roots, say so and ask via AskUserQuestion which root's subtree these documents describe; the answer scopes the whole run.
++++ 1
 - **Readiness check — compile only a determined method.** The scoped tree is ready only when every top-level plan carries `finalized:`, every live leaf is terminal — `exec_status: done`, or `abandoned` for a direction its own kill-criterion closed — and no live node's `## Sub-plans` still holds an outline line (conventions §0): a unit not yet expanded into a file is planned work whose method does not exist yet. A node carrying `dropped:` with everything under it, and any `abandoned` leaf, contribute nothing to any document — a closed direction is not part of the method that was determined, and its negative result lives in that run's analysis report. Neither holds this check shut either. Anything less: compile nothing, list what is open (each leaf not yet terminal with its `exec_status`, each top-level plan missing `finalized:`), and route it — unexecuted or blocked leaves to `star-plan-executor`, an unfinalized top-level plan to `star-plan-coach`, the whole picture to `star-flow-status` — then stop. Past it there is one path: the user, shown exactly what is unfinished, explicitly chooses via AskUserQuestion to compile a draft anyway — then every passage from an unfinished leaf carries the not-yet-verified mark (Step 3).
 ### star-metd-summarize/SKILL.md
 --- 1
 **Scale**: Step 1 read frontmatter only, so plan bodies enter the run here. A small tree (≤ ~15 plans) is usually simplest read directly. For a larger one, delegate whenever bounded, independent, read-only extraction over disjoint parts of the tree materially helps, partitioning **by plan** and dispatching a read-only sub-agent on the READ tier's model (conventions §10.8), where the harness can name one, for each selected partition. Each agent gets the whole map, a disjoint set of whole plan files, and the extraction format in `extract_map.md`. Every collector extracts for all five targets from the plans it holds, labelling each passage with the `target:` it feeds.
 +++ 1
 **Scale**: Step 1 read frontmatter only, so plan bodies enter the run here. A small tree (≤ ~15 plans) is usually simplest to read in the main agent. For a larger one, partition **by plan** into read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty), run in parallel, each given the whole map, a disjoint set of whole plan files, and the extraction format in `extract_map.md`. Every collector extracts for all five targets from the plans it holds, labelling each passage with the `target:` it feeds.
-### star-metd-summarize/SKILL.md
---- 1
-  - **Substantive body differences** → show one section-level change list; an explicit request to update this output authorizes the listed overwrite, otherwise ask once under conventions §7.13.
-+++ 1
-  - **Substantive body differences** → show one section-level change list; an explicit request to update this output authorizes the listed overwrite, otherwise ask once via AskUserQuestion under conventions §7.13.
 ### star-metd-summarize/SKILL.md
 --- 1
 - Apply conventions §7.2, §7.7, and §7.13. Ask only for a readiness override, ambiguous output, ambiguous root, or overwrite authority still unresolved after applying the user's request. The documents follow the plans' `language`, which may differ from the dialogue's.
@@ -282,16 +186,6 @@ Check the draft against the rubric's topic-statement test and show the failing i
 2. **One question at a time, via AskUserQuestion**: Deliver every coaching question through the AskUserQuestion tool — one question per call, waiting for the answer before sending the next. Never dump multiple questions as a plain-text list in one message. Give each question 2–4 short, concrete candidate options drafted from the question bank and what the user has already said, with your recommendation marked — the built-in "Other" field always lets the user answer freely, so options never trap them. **Each option says what it would put in the section**, not just what it is called (conventions §7.3): "scope to single images" is a label; "§3 commits to a single-image method, and the video extension moves to §5 as future work" is the choice the user is actually making. Anchor a question that builds on an earlier answer in one clause (§7.10). When an answer could be read more than one way, restate what you heard in one or two sentences of normal text before moving on — this catches misunderstandings early. Exception: questions too open for meaningful candidates (e.g., the initial research topic) may be asked as plain text.
 ### star-plan-coach/SKILL.md
 --- 1
-3. With no argument, resume the single plan containing a non-`done` section; summarize completed sections and continue from the first open one. If several are unfinished, ask which. If no plan exists and one finalized idea exists, use it as the proposed seed; ask only when several ideas or a fresh topic remain plausible.
-+++ 1
-3. With no argument, resume the single plan containing a non-`done` section; summarize completed sections and continue from the first open one. If several are unfinished, ask via AskUserQuestion which. If no plan exists and one finalized idea exists, use it as the proposed seed; ask via AskUserQuestion only when several ideas or a fresh topic remain plausible.
-### star-plan-coach/SKILL.md
---- 1
-- At stage end: turn the section into structured prose sized to what the stage settled (not a Q&A log), show it, then confirm (options like "Write it to the file" / "Needs edits"); after confirmation, write it to the plan file, set that section's `status` to `done` and the next to `in_progress`, and update `updated`. Then close the boundary (conventions §7.10) with a short recap of what this stage settled, what it set in the file, and what the next stage opens — and that `star-plan-coach <slug> <section>` reopens exactly this one (which clears `finalized:`, Step 7).
-+++ 1
-- At stage end: turn the section into structured prose sized to what the stage settled (not a Q&A log), show it, then confirm via AskUserQuestion (options like "Write it to the file" / "Needs edits"); after confirmation, write it to the plan file, set that section's `status` to `done` and the next to `in_progress`, and update `updated`. Then close the boundary (conventions §7.10) with a short recap of what this stage settled, what it set in the file, and what the next stage opens — and that `star-plan-coach <slug> <section>` reopens exactly this one (which clears `finalized:`, Step 7).
-### star-plan-coach/SKILL.md
---- 1
 When all sections are `done` (or `skipped`): Before listing anything, dispatch a read-only sub-agent for one blind, read-only rubric pass on the PLAN tier's model (conventions §10.8, where the harness can name one: a second reading of finished work is research judgment), briefed with exactly two files — the finished plan and `references/plan_rubric.md` (name the `_zh` twin instead when the plan's frontmatter says `language: zh`; the agent never picks) — and the scope "ONLY these two files. You were not present for the conversation that produced this plan. Do not rank, do not decide." It returns, per rubric item: `item`, `verdict: pass | fail | unclear`, `evidence` (the quoted line, or the exact statement of what is absent), `fix` — and nothing else. Give it the two file paths and nothing more: paste in the reasoning the plan was built from and the read stops being blind. Why this one agent earns its place (conventions §6.7): the sharpest rubric items are absence checks — every claim has a matching experiment, an explicit improvement threshold, a seeds and variance statement — and nothing on the page contradicts a missing sentence, so an author is structurally blind to them, while `finalized:` is the signal the downstream skills conventions §0 names read to trust this plan. The main agent re-reads the quoted line for every `fail` it intends to raise — an absence `fail` quotes nothing, so for those it re-reads the whole section the item belongs to before accepting or dropping it — then ranks, asks, and alone writes `finalized:`. The subagent only scores: a `fail` the main agent cannot confirm is dropped, and whether the plan is done is still the user's call. Where no delegate is available, the main agent reads `references/plan_rubric.md` (Chinese dialogue: `references/plan_rubric_zh.md`) and checks the plan itself (conventions §6.1). Either way, put the findings on the page **before** the question: ranked by importance, one line each — rubric item, verdict, the quoted line or the exact statement of what is absent, and the fix. `fail` items lead; a `pass` the read still proposed a fix for joins the same list marked `pass`. Then ask whether to revisit those sections. The question disposes of that list and never carries it: options may name candidates, but a finding is evidence the user has not seen, and asking about "the three above" when nothing above is on the page is asking them to decide blind. When the user is satisfied, add `finalized: <date>` to the frontmatter — on a reopened plan replace the old date rather than keeping both. `finalized:` means exactly this: all six sections `done` or `skipped`, and the rubric run and answered. It is the one signal the downstream skills read to decide whether this plan can drive their work, so nothing else sets it and reopening a section clears it.
 +++ 1
 When all sections are `done` (or `skipped`): Before listing anything, send the rubric out for a blind read: one read-only `Agent` subagent (`subagent_type: Explore`, `model:` the PLAN tier value read from `.env`, omitted when that key is empty) briefed with exactly two files — the finished plan and `references/plan_rubric.md` (name the `_zh` twin instead when the plan's frontmatter says `language: zh`; the delegate never picks) — and the scope "ONLY these two files. You were not present for the conversation that produced this plan. Do not rank, do not decide." It returns, per rubric item: `item`, `verdict: pass | fail | unclear`, `evidence` (the quoted line, or the exact statement of what is absent), `fix` — and nothing else. Give it the two file paths and nothing more: paste in the reasoning the plan was built from and the read stops being blind. Why this one delegate earns its place (conventions §6.7): the sharpest rubric items are absence checks — every claim has a matching experiment, an explicit improvement threshold, a seeds and variance statement — and nothing on the page contradicts a missing sentence, so an author is structurally blind to them, while `finalized:` is the signal the downstream skills conventions §0 names read to trust this plan. The main agent re-reads the quoted line for every `fail` it intends to raise — an absence `fail` quotes nothing, so for those it re-reads the whole section the item belongs to before accepting or dropping it — then ranks, asks, and alone writes `finalized:`. The subagent only scores: a `fail` the main agent cannot confirm is dropped, and whether the plan is done is still the user's call. Where no delegate is available, the main agent reads `references/plan_rubric.md` (Chinese dialogue: `references/plan_rubric_zh.md`) and checks the plan itself (conventions §6.1). Either way, put the findings on the page **before** the question: ranked by importance, one line each — rubric item, verdict, the quoted line or the exact statement of what is absent, and the fix. `fail` items lead; a `pass` the read still proposed a fix for joins the same list marked `pass`. Then ask whether to revisit those sections. The question disposes of that list and never carries it: options may name candidates, but a finding is evidence the user has not seen, and asking about "the three above" when nothing above is on the page is asking them to decide blind. When the user is satisfied, add `finalized: <date>` to the frontmatter — on a reopened plan replace the old date rather than keeping both. `finalized:` means exactly this: all six sections `done` or `skipped`, and the rubric run and answered. It is the one signal the downstream skills read to decide whether this plan can drive their work, so nothing else sets it and reopening a section clears it.
@@ -302,39 +196,9 @@ When all sections are `done` (or `skipped`): Before listing anything, send the r
 - If AskUserQuestion is unavailable (headless or scripted runs), fall back to plain-text questions — still one at a time.
 ### star-plan-decomposer/SKILL.md
 --- 1
-2. **Settle the shape with its content in view, then auto-draft the rest.** The material decisions are the decomposition axis and the visible sub-plan cards plus expansion scope. Apply choices already made in the request; otherwise ask one at a time with a recommendation under conventions §7.2 and §7.7. Then draft autonomously, marking genuine gaps `[TBD]`; ask only when a step cannot be specified without a key user input.
-+++ 1
-2. **Settle the shape with its content in view, then auto-draft the rest.** The material decisions are the decomposition axis and the visible sub-plan cards plus expansion scope. Apply choices already made in the request; otherwise ask via AskUserQuestion one at a time with a recommendation under conventions §7.2 and §7.7. Then draft autonomously, marking genuine gaps `[TBD]`; ask only when a step cannot be specified without a key user input.
-### star-plan-decomposer/SKILL.md
---- 1
-2. With no argument, or an ambiguous match, list the available plans (prefix + slug + one-line title) and ask which one, with your recommendation marked.
-+++ 1
-2. With no argument, or an ambiguous match, list the available plans (prefix + slug + one-line title) and ask via AskUserQuestion which one, with your recommendation marked.
-### star-plan-decomposer/SKILL.md
---- 1
-**First, check whether this plan has already been decomposed.** The digest carries every plan's `parent:`; find the files whose `parent:` is the target — equivalently, its prefix plus one digit. If any exist, decomposition is already partial or complete, and Steps 2–4 would overwrite files that may carry hand edits, a `## Revision History`, or execution state. Report what was found (prefix, slug, `exec_status`, and whether the parent's `## Sub-plans` / `children:` already list them) and offer:
-+++ 1
-**First, check whether this plan has already been decomposed.** The digest carries every plan's `parent:`; find the files whose `parent:` is the target — equivalently, its prefix plus one digit. If any exist, decomposition is already partial or complete, and Steps 2–4 would overwrite files that may carry hand edits, a `## Revision History`, or execution state. Report what was found (prefix, slug, `exec_status`, and whether the parent's `## Sub-plans` / `children:` already list them) and offer via AskUserQuestion:
-### star-plan-decomposer/SKILL.md
---- 1
-Check the root's `finalized:`, the one signal that a top-level plan is ready to consume (`star-plan-coach` sets it only when all six sections are `done`/`skipped` and the rubric was run and answered, and clears it whenever a section reopens). Not finalized → read its `status` map and body, name which sections are `pending`/`in_progress` or `[TBD]`-ridden (especially **method** and **milestones**), tell the user decomposition will be shallow, and offer: *decompose anyway (gaps become `[TBD]` in sub-plans)* / *go back to `star-plan-coach` to finish the parent first* (recommended). Respect the choice.
-+++ 1
-Check the root's `finalized:`, the one signal that a top-level plan is ready to consume (`star-plan-coach` sets it only when all six sections are `done`/`skipped` and the rubric was run and answered, and clears it whenever a section reopens). Not finalized → read its `status` map and body, name which sections are `pending`/`in_progress` or `[TBD]`-ridden (especially **method** and **milestones**), tell the user decomposition will be shallow, and offer via AskUserQuestion: *decompose anyway (gaps become `[TBD]` in sub-plans)* / *go back to `star-plan-coach` to finish the parent first* (recommended). Respect the choice.
-### star-plan-decomposer/SKILL.md
---- 1
-If the target itself carries execution evidence (`exec_runs` non-empty, or `exec_status` beyond `pending`), pause before splitting: decomposition turns an executed leaf into an internal node — `exec_status` / `exec_runs` freeze as history, `star-flow-status` stops counting it as an executable leaf, and its `wkdrs/` runs stay attached to a node no executor revisits. Offer: *fold the execution evidence into the plan text with `star-plan-reviser <slug>` first (recommended)* / *decompose anyway* — when decomposing anyway, draft the children so already-executed work is reflected in their §2 inputs and §3 steps rather than re-planned.
-+++ 1
-If the target itself carries execution evidence (`exec_runs` non-empty, or `exec_status` beyond `pending`), pause before splitting: decomposition turns an executed leaf into an internal node — `exec_status` / `exec_runs` freeze as history, `star-flow-status` stops counting it as an executable leaf, and its `wkdrs/` runs stay attached to a node no executor revisits. Offer via AskUserQuestion: *fold the execution evidence into the plan text with `star-plan-reviser <slug>` first (recommended)* / *decompose anyway* — when decomposing anyway, draft the children so already-executed work is reflected in their §2 inputs and §3 steps rather than re-planned.
-### star-plan-decomposer/SKILL.md
---- 1
 Propose 2–3 axes in one question and recommend the first. Details and how to pick: `references/decomposition_axes.md`. Each axis option states what it commits to, not just its name (conventions §7.3): the shape of the split, the dependency pattern (linear chain / small DAG / mostly independent), and that changing the axis after Step 4 re-runs the split over files that may already carry hand edits. What separates them is whether the system still has to be built: the evidence axis has no slot for building work, and the evidence view returns one level down as the recursion of the experiment-heavy phase.
 +++ 1
 Propose 2–3 axes via AskUserQuestion (one question, recommend the first). Details and how to pick: `references/decomposition_axes.md`. Each axis option states what it commits to, not just its name (conventions §7.3): the shape of the split, the dependency pattern (linear chain / small DAG / mostly independent), and that changing the axis after Step 4 re-runs the split over files that may already carry hand edits. What separates them is whether the system still has to be built: the evidence axis has no slot for building work, and the evidence view returns one level down as the recursion of the experiment-heavy phase.
-### star-plan-decomposer/SKILL.md
---- 1
-Four lines an expanding unit, one line an outline unit: this is the sketch Step 4 expands. If the request has not already settled the list and expansion scope, show the cards and ask once under conventions §7.13; otherwise record the existing choice and continue.
-+++ 1
-Four lines an expanding unit, one line an outline unit: this is the sketch Step 4 expands. If the request has not already settled the list and expansion scope, show the cards and ask once via AskUserQuestion under conventions §7.13; otherwise record the existing choice and continue.
 ### star-plan-decomposer/SKILL.md
 --- 1
 - **"Change granularity" is a direction, not an instruction — ask the user which one, then act on it.** *Coarser*: merge units sharing a category or a dependency until each is again one independently checkable chunk, reassign prefixes and dependencies, and show the list again; if that takes it below 3 units, say the parent did not need decomposing yet and ask whether to stop here or keep the list as it stands, rather than merging down to two (`references/decomposition_axes.md`, "Sizing each sub-plan"). *Finer*: **this level does not change** — a finer unit is one digit deeper, never one more peer: adding siblings here breaks "One level, one kind" and spends the 10-sibling cap on units that were never peers. Ask which unit(s) are too coarse, keep the list as drafted, and carry them to Step 6, which recurses into them this run instead of only offering to. Either direction keeps the axis chosen in Step 2; changing it is that question, not this one.
@@ -501,12 +365,9 @@ The active executor retains responsibility for the user's execution goal. Before
 1. Inspect the returned report whether it is clean, contains findings, or applied authorized fixes. Reopen affected actions and verify changed code under Steps 4–5; resolve any new material decision before depending on it. Independent review remains required; when the host cannot provide it, perform one local pass and record the limitation.
 2. With a current review and no unsettled blocker/major, resume the pending authorized action: the launch under `references/stop_line_rules.md`, followed by collecting its results and Step 5, or the merge under `references/branch_rules.md` once the leaf is done. Missing launch or merge authority is the concrete hand-back. Return to the parent `star-auto` launcher when it owns the launch.
 3. Do not start another review merely because control returned or the log was updated. Reuse the same current review while its code version and coverage remain valid; new relevant code changes require review of the affected scope before continuing. A log-only change needs no review refresh. A missing legacy receipt needs one source-verified recording; a changed source/configuration or plan constraint needs review of that change. Never bypass a failed content-validity check. This closes the execution goal without an unbounded reviewer–executor loop over unchanged work.
-+++ 1
-**Route it back to the plan (plan-level finding).** If the result contradicts an assumption the parent plan depends on — i.e. it matches a root §5 **kill-criterion**, or an MVP done-criterion the plan called the "cheap early test" came back negative — you do not edit the parent's §1–§6 (that stays with the coach/decomposer). Instead: record it with an immutable `<run>:PF<n>` id and evidence path in the run's `EXEC_LOG.md` "Notes / decisions" (which this skill owns; conventions §8), and in the Step 8 report **point it out explicitly** and recommend feeding it back via `star-plan-reviser <slug>` (audit the evidence and revise the plan), `star-plan-coach <slug>` (revisit risks/method), or `star-plan-decomposer <slug>` (re-scope the sub-plans).
-### star-plan-executor/SKILL.md
---- 1
-## State & File Rules
 +++ 18
+**Route it back to the plan (plan-level finding).** If the result contradicts an assumption the parent plan depends on — i.e. it matches a root §5 **kill-criterion**, or an MVP done-criterion the plan called the "cheap early test" came back negative — you do not edit the parent's §1–§6 (that stays with the coach/decomposer). Instead: record it with an immutable `<run>:PF<n>` id and evidence path in the run's `EXEC_LOG.md` "Notes / decisions" (which this skill owns; conventions §8), and in the Step 8 report **point it out explicitly** and recommend feeding it back via `star-plan-reviser <slug>` (audit the evidence and revise the plan), `star-plan-coach <slug>` (revisit risks/method), or `star-plan-decomposer <slug>` (re-scope the sub-plans).
+
 ### Step 7: Recorded state & resume rules
 
 - **Source of truth**: `wkdrs/<run>/EXEC_LOG.md` — each step `pending`/`in_progress`/`done`/`blocked` + artifact path + any "Awaiting user" commands.
@@ -523,35 +384,16 @@ The active executor retains responsibility for the user's execution goal. Before
 1. Inspect the returned report whether clean, finding-bearing, or accompanied by authorized fixes. Reopen affected actions and verify changed code; resolve any new material decision before depending on it. Independent review remains required; if the host cannot provide it, perform one local pass and record the limitation.
 2. With a current review and no unsettled blocker/major, resume the pending authorized action: the guarded launch and result collection, or the merge once the leaf is done. Missing launch or merge authority is the concrete hand-back. Return to the parent `star-auto` launcher when it owns the launch.
 3. Do not start another review merely because control returned or the log changed. Reuse the current review while its code version and coverage remain valid. A log-only change needs no review refresh. A missing legacy receipt needs one source-verified recording; a changed source/configuration or plan constraint needs review of that change. Never bypass a failed content-validity check. This prevents an unbounded reviewer–executor loop over unchanged work.
-
-## State & File Rules
-### star-plan-executor/SKILL.md
---- 1
-- In a non-interactive run, continue ordinary authorized implementation and light validation. If a required decision remains and no question interface exists, present the concrete issue in plain text, stop only its dependent action, and continue independent authorized work; elapsed time or silence is never approval.
-+++ 1
-- In a non-interactive run, continue ordinary authorized implementation and light validation. If a required decision remains and AskUserQuestion is unavailable, present the concrete issue in plain text, stop only its dependent action, and continue independent authorized work; elapsed time or silence is never approval.
 ### star-plan-reviser/SKILL.md
---- 2
+--- 1
 2. **Collect wide; judgment stays with the main agent.** Delegate collection whenever bounded, independent, read-only inspection of several runs or artifact sets materially helps; when it does, dispatch a read-only sub-agent on the READ tier's model (conventions §10.8), where the harness can name one. Any delegate follows the collector format in `references/review_spec.md` and never writes or proposes revisions. Synthesis and judgment stay with the main agent.
-3. **The user owns every change.** Findings become numbered revision candidates. Apply any named changes already authorized; put the rest on the page and ask once under conventions §7.13. Every write must trace to an explicit directive or a candidate accepted from that visible list.
-+++ 2
-2. **Collect wide; judgment stays with the main agent.** When bounded, independent, read-only inspection of several runs or artifact sets materially helps, dispatch read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value, omitted when empty). Each follows `references/review_spec.md`, never writes or proposes revisions; synthesis and judgment stay with the main agent.
-3. **The user owns every change.** Findings become numbered revision candidates. Apply any named changes already authorized; put the rest on the page and ask once via AskUserQuestion under conventions §7.13. Every write must trace to an explicit directive or a candidate accepted from that visible list.
-### star-plan-reviser/SKILL.md
---- 1
-2. If the target is absent or ambiguous, list concise candidates (prefix + slug + one-line state) and ask one direct question — prefer nodes with execution evidence (`exec_runs` non-empty) or known drift.
 +++ 1
-2. If the target is absent or ambiguous, list concise candidates (prefix + slug + one-line state) and ask one direct question via AskUserQuestion — prefer nodes with execution evidence (`exec_runs` non-empty) or known drift.
+2. **Collect wide; judgment stays with the main agent.** When bounded, independent, read-only inspection of several runs or artifact sets materially helps, dispatch read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value, omitted when empty). Each follows `references/review_spec.md`, never writes or proposes revisions; synthesis and judgment stay with the main agent.
 ### star-plan-reviser/SKILL.md
 --- 1
 Larger than that: gather per the collector formats in `references/review_spec.md` — the **log evidence** (step statuses, claimed checks, "Awaiting user" commands, plan-level findings), the **artifact evidence** (each §4 deliverable: exists / size / mtime / cheap sanity), and, when §2–§3 name code, the **code evidence** (are the promised modules present and consistent with what the log claims changed?). Collect per Core Principle 2 — where delegation helps, dispatch a read-only sub-agent on the READ tier's model for each selected evidence set.
 +++ 1
 Larger than that: dispatch parallel read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty) per the collector formats in `references/review_spec.md` — typically a **log reader** (step statuses, claimed checks, "Awaiting user" commands, plan-level findings), an **artifact inspector** (each §4 deliverable: exists / size / mtime / cheap sanity), and, when §2–§3 name code, a **code inspector** (are the promised modules present and consistent with what the log claims changed?).
-### star-plan-reviser/SKILL.md
---- 1
-2. Remove candidates already settled by explicit instructions, then ask one question over the remaining visible list under conventions §7.13. A drop remains a separate material action governed by `references/revision_rules.md`; `exec_status` reset and `finalized:` clearing are asked only if their consequences were not already authorized.
-+++ 1
-2. Remove candidates already settled by explicit instructions, then ask one question via AskUserQuestion over the remaining visible list under conventions §7.13. A drop remains a separate material action governed by `references/revision_rules.md`; `exec_status` reset and `finalized:` clearing are asked only if their consequences were not already authorized.
 ### star-plan-reviser/SKILL.md
 --- 1
 - Ask one question at a time only for unresolved revision, reset, finalization, drop, revival, or overwrite authority. A report-only request ends with the report. The plan body and review report keep the plan's frontmatter `language`.
@@ -564,34 +406,9 @@ Survey with delegation where it helps. When several areas materially benefit fro
 The survey may fan out **by area** — source, runtime, data, weights, outputs, entrypoints — one read-only `Agent` subagent (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty) each, run in parallel, each briefed verbatim: "read-only — do not run the project's code, do not import its package, do not create or repair any environment; write nothing." Each returns findings, evidence paths, alternatives and unknowns — and **no confidence label**: in `adopt_spec.md` confidence decides what reaches Confirmation point 1, so the main agent assigns `certain` / `likely` / `unknown` itself. Confirming a `certain` line takes a command (`test -d`, an interpreter version check), not a re-read, so the repository's bulk never comes back. This is the expensive part of an unfamiliar repository; S4 below builds on what these areas gathered instead of walking their sources again.
 ### star-proj-adopt/SKILL.md
 --- 1
-Apply mapping choices already stated by the user. For any unresolved `CODE_NAME`, `PYTHON_HOME`, or data / weights / output root, ask one concrete question from the surveyed candidates before dependent writes.
-+++ 1
-Apply mapping choices already stated by the user. For any unresolved `CODE_NAME`, `PYTHON_HOME`, or data / weights / output root, ask one concrete question via AskUserQuestion from the surveyed candidates before dependent writes.
-### star-proj-adopt/SKILL.md
---- 1
-List the prior runs — path, date, apparent output, and any visible logged metric. Apply an existing selection; if it does not settle the list, ask once over the visible rows. Link each chosen run inside a new real `wkdrs/<run>/` and write a minimal reconstructed `EXEC_LOG.md` there from `assets/exec_log_reconstructed.md` (Chinese: `assets/exec_log_reconstructed_zh.md`); keep all others as inventory evidence and report the count omitted.
-+++ 1
-List the prior runs — path, date, apparent output, and any visible logged metric. Apply an existing selection; if it does not settle the list, ask once via AskUserQuestion over the visible rows. Link each chosen run inside a new real `wkdrs/<run>/` and write a minimal reconstructed `EXEC_LOG.md` there from `assets/exec_log_reconstructed.md` (Chinese: `assets/exec_log_reconstructed_zh.md`); keep all others as inventory evidence and report the count omitted.
-### star-proj-adopt/SKILL.md
---- 1
 - Ask one concrete question at a time only for a mapping, run selection, backfill row, overwrite, or other material authority still unresolved. Existing explicit choices for the same scope remain valid and are not asked again.
 +++ 1
 - Ask one concrete question at a time through AskUserQuestion only for a mapping, run selection, backfill row, overwrite, or other material authority still unresolved; use concise plain text if the tool is unavailable. Existing explicit choices for the same scope remain valid and are not asked again.
-### star-proj-adopt/references/backfill.md
---- 1
-Apply any backfill rows the user's request already explicitly settled; for unresolved rows, confirm leaf by leaf in one question over the proposed list under conventions §7.13 — a drafted list is one question, not one per row. An unconfirmed leaf is left exactly as it is. A leaf marked `done` with no recorded run is allowed, and noted: `star-flow-status` will flag it as done-with-no-run, the honest state.
-+++ 1
-Apply any backfill rows the user's request already explicitly settled; for unresolved rows, confirm leaf by leaf in one AskUserQuestion call over the proposed list under conventions §7.13 — a drafted list is one question, not one per row. An unconfirmed leaf is left exactly as it is. A leaf marked `done` with no recorded run is allowed, and noted: `star-flow-status` will flag it as done-with-no-run, the honest state.
-### star-proj-adopt/references/backfill_zh.md
---- 1
-用户请求已经明确敲定的回填行直接应用；对尚未决定的行，按规约 §7.13 逐 leaf 确认，全部提议行只问一次——起草的列表是一个问题，不是一行一问。未获确认的 leaf 原样不动。标为 `done` 但没有入账 run 的 leaf 是允许的，并记一笔：`star-flow-status` 会把它标为 done-with-no-run，那正是诚实的状态。
-+++ 1
-用户请求已经明确敲定的回填行直接应用；对尚未决定的行，通过一次 AskUserQuestion 按规约 §7.13 逐 leaf 确认，全部提议行只问一次——起草的列表是一个问题，不是一行一问。未获确认的 leaf 原样不动。标为 `done` 但没有入账 run 的 leaf 是允许的，并记一笔：`star-flow-status` 会把它标为 done-with-no-run，那正是诚实的状态。
-### star-refs-reviewer/SKILL.md
---- 1
-3. **Settle the reading set before the expensive step.** Apply papers or a survey shape already selected in the request. In a full pass, otherwise show ~15 ranked candidates and ask once which 5–10 to read; that core set is a key-input and cost decision at every involve level. In `survey`, the profile, taxonomy axis, and tiered list are judgment calls: `low` takes and logs the recommendation, while other levels follow conventions §7.7. Search and classification remain autonomous.
-+++ 1
-3. **Settle the reading set before the expensive step.** Apply papers or a survey shape already selected in the request. In a full pass, otherwise show ~15 ranked candidates and ask once via AskUserQuestion which 5–10 to read; that core set is a key-input and cost decision at every involve level. In `survey`, the profile, taxonomy axis, and tiered list are judgment calls: `low` takes and logs the recommendation, while other levels follow conventions §7.7. Search and classification remain autonomous.
 ### star-refs-reviewer/SKILL.md
 --- 1
 Rank candidates by the core-paper criteria in `references/refs_rubric.md` and present ~15 in one table, most relevant first. Each row also shows its provisional impact score — the citation and venue components only, computed by the rubric's arithmetic from the search records in hand and marked partial (`6.4*`): the code component waits for the paper pages at Step 3. The ranking stays relevance-first; the score is information beside the choice, not the sort key. Ask in one direct question which to read deeply (the user may keep several); mark the 5–10 you recommend. The user may add papers of their own — fetch their records like any other.

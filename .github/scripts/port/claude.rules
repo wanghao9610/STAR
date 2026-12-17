@@ -1,3 +1,23 @@
-# Claude-specific wording is recorded in claude.overrides. This ordered table is
-# available for broad neutral-to-Claude vocabulary substitutions when one is
-# preferable to repeating the same anchored override.
+# Neutral-to-Claude vocabulary, applied in order before claude.overrides.
+# Generic question-tool phrasing, forked READ tier notices, and tool names live
+# here so claude.overrides holds only unavoidable plan-mode, sub-agent dispatch,
+# and skill-specific structural spans.
+ask one direct question about (?=which\b)	ask via AskUserQuestion 
+(?<=\bask one direct question)(?=\s—\s)|(?<=plan and path candidates and ask one direct question)(?=\.)	 via AskUserQuestion
+offer with one direct question:	offer via AskUserQuestion:
+(?<=\bask once) (?=under conventions §7\.13|over the visible|over unresolved sections|which\b|to build)	 via AskUserQuestion 
+(?<=\bask once)(?=\. Keep|; then write §5)	 via AskUserQuestion
+ask one question over the visible list	ask once via AskUserQuestion over the visible list
+ask one question over the remaining visible list	ask one question via AskUserQuestion over the remaining visible list
+ask one concrete question (?=from the surveyed candidates)	ask one concrete question via AskUserQuestion 
+(?<=\b[Aa]sk )(?=whether to reopen|which one,|one at a time with a recommendation|when the target, dependency set|only when several ideas)	via AskUserQuestion 
+(?<=\bIf several are unfinished, ask )(?=which\.)	via AskUserQuestion 
+if several, ask which one(?=\))	if several, ask which via AskUserQuestion
+(?<=\bOtherwise ask)(?=: \*run)	 via AskUserQuestion
+(?<=\bconfirm )(?=\(options like)	via AskUserQuestion 
+(?<=\bOffer)(?=: \*fold)|(?<=\band offer)(?=: \*decompose|:(?:\n|\z))	 via AskUserQuestion
+your plan tool or your question tool	AskUserQuestion or enter plan mode
+no question interface exists	AskUserQuestion is unavailable
+in one question (?=over the proposed list)	in one AskUserQuestion call 
+(?<=对尚未决定的行，)(?=按规约 §7\.13 逐 leaf 确认)	通过一次 AskUserQuestion 
+(?<=\*\*Tier:\*\* READ\. )Where the tier notice of AGENTS\.md §5 applies, make it the first line of the final reply, in plain words with no label in front\. 	

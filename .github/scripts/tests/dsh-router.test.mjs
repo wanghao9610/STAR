@@ -43,7 +43,7 @@ test("DSH star command plugin exports expected Cordis metadata and registers /st
 test("/star with empty or whitespace input routes to star-flow-status with DSH adaptation", () => {
 	const registered = setupRouter();
 	const star = registered.get("star");
-	for (const rawInput of ["", "   \t\n  "]) {
+	for (const rawInput of ["", "   \t\n  ", undefined, null]) {
 		const { result, followups } = invoke(star, rawInput);
 		assert.deepEqual(result, { kind: "success" });
 		assert.equal(followups.length, 1);
@@ -76,7 +76,7 @@ test("/star with non-empty input trims outer whitespace and forwards request ver
 test("/star-auto with empty or whitespace input asks for a goal and notes DSH subagent model limit", () => {
 	const registered = setupRouter();
 	const starAuto = registered.get("star-auto");
-	for (const rawInput of ["", "  \n\t "]) {
+	for (const rawInput of ["", "  \n\t ", undefined, null]) {
 		const { result, followups } = invoke(starAuto, rawInput);
 		assert.deepEqual(result, { kind: "success" });
 		assert.equal(followups.length, 1);

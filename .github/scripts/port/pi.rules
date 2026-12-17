@@ -17,3 +17,6 @@ AskUserQuestion	`star_questionnaire`
 `star_subagent` subagent（`subagent_type: Explore`）	`star_subagent`（`agent: "star-collector"`）
 `star_subagent` subagent（`subagent_type: general-purpose`）	`star_subagent`（`agent: "star-implementer"`）
 `star_subagent` collectors \(`subagent_type: Explore`\)	`star_subagent` collectors (`agent: "star-collector"`)
+Because this skill runs with `context: fork`, read its load-time arguments from `\$ARGUMENTS`; an empty substitution means no argument\. The fork has no user turn from which to recover them\.\n\n	
+(?<=\*\*Tier:\*\* READ\.) (?=Digest and `ledger`|The run remains strictly read-only\.)	 Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. 
+use the Skill tool to obtain `star-code-reviewer` for this leaf	obtain `star-code-reviewer` for this leaf through this host's skill invocation

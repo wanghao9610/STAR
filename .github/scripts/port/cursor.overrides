@@ -41,33 +41,11 @@ Present the top 3–5 via AskQuestion, one option per candidate: one-line why-it
 **轻量模式**（不到约 50 个 Python 文件的仓库——只看体量；新克隆动辄是这个数的 3–12 倍，所以来源不是判据）：把各组合并成一次就地扫描。
 +++ 1
 **轻量模式**（不到约 50 个 Python 文件的仓库——只看体量；新克隆动辄是这个数的 3–12 倍，所以来源不是判据）：把各组合并成一次扫描——由一个 `explore` Task subagent 或主 agent 自己完成。
-### star-expt-digest/SKILL.md
---- 2
-Because this skill runs with `context: fork`, read its load-time arguments from `$ARGUMENTS`; an empty substitution means no argument. The fork has no user turn from which to recover them.
-
-+++ 0
-### star-expt-digest/SKILL.md
---- 1
-**Tier:** READ. Digest and `ledger` write only their own summary artifact and do not continue into a writing successor.
-+++ 1
-**Tier:** READ. Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. Digest and `ledger` write only their own summary artifact and do not continue into a writing successor.
-### star-flow-status/SKILL.md
---- 2
-Because this skill runs with `context: fork`, read its load-time arguments from `$ARGUMENTS`; an empty substitution means no argument. The fork has no user turn from which to recover them.
-
-+++ 0
-### star-flow-status/SKILL.md
---- 1
-**Tier:** READ. The run remains strictly read-only. Follow `references/status_spec.md` (Chinese: `references/status_spec_zh.md`) for status, coverage, and priority.
-+++ 1
-**Tier:** READ. Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. The run remains strictly read-only. Follow `references/status_spec.md` (Chinese: `references/status_spec_zh.md`) for status, coverage, and priority.
 ### star-plan-executor/SKILL.md
---- 2
+--- 1
 2. **Make the plan visible, then proceed within scope.** Convert the sub-plan into an `EXEC_PLAN` whose actions each name files, commands, artifacts, and the action's own check. Use `EnterPlanMode` / `ExitPlanMode` only when a material decision remains unresolved; otherwise present the plan in commentary and continue without another approval gate. Invoking this executor authorizes ordinary in-scope implementation and light validation; request new direction only when a decision would materially change scope or require new authority.
-3. **Keep execution with one owner.** The agent owning the execute-and-verify phase performs sequential and tightly coupled actions locally. Delegate only bounded work that materially benefits from independent context or parallel execution; implementation uses EXEC, read-only collection uses READ, and independent design review uses PLAN (conventions §10.8). Do not hand an action through another implementation layer merely to repeat the same EXEC assignment. Give each delegate the narrow brief in `references/agent_dispatch_spec.md`; the phase owner integrates results and verifies inspectable original command/result evidence, re-running only stale, missing or integration-affected checks. The action-start snapshots and failure rules in that reference also bind local execution and preserve pre-existing work and raw evidence.
-+++ 2
++++ 1
 2. **Make the plan visible, then proceed within scope.** Build the concrete `EXEC_PLAN`. Use `SwitchMode` → `plan` only when a material decision remains unresolved; otherwise present the plan in commentary and continue without another approval gate. After the decision, return with `SwitchMode` → `agent`. Invoking this executor authorizes ordinary in-scope implementation and light validation; request new direction only for a material scope or authority change.
-3. **Keep execution with one owner.** The agent owning the execute-and-verify phase performs sequential and tightly coupled actions locally. Delegate only bounded work that materially benefits from independent context or parallel execution; implementation uses EXEC, read-only collection uses READ, and independent design review uses PLAN (conventions §10.8). Do not hand an action through another implementation layer merely to repeat the same EXEC assignment. Give each delegate the narrow brief in `references/agent_dispatch_spec.md`; the phase owner integrates results and verifies inspectable original command/result evidence, re-running only stale, missing or integration-affected checks. The action-start snapshots and failure rules in that reference also bind local execution and preserve pre-existing work and raw evidence.
 ### star-plan-executor/SKILL.md
 --- 1
 1. Draft EXEC_PLAN in the current mode when target, research scope, acceptance, key inputs, cost, and authority are settled. Use `EnterPlanMode` for material workflow choices still needing the user, and follow any active host approval requirement.
@@ -93,11 +71,6 @@ Because this skill runs with `context: fork`, read its load-time arguments from 
 1. Choose local execution or delegation per `references/agent_dispatch_spec.md`; when delegating a work unit, dispatch one `Task` subagent (`subagent_type: general-purpose`, or `Explore` when the step is read-only orientation) with the brief in `references/agent_dispatch_spec.md`: the unit's goal and member action numbers, the exact files to touch, the resolved interpreter path, each member check and the unit's final check, and "do **only** this scope; return a structured result (changed / ran / check / blockers / handoff / model)".
 +++ 1
 1. Dispatch a `Task` subagent (no `subagent_type` for implementation; `subagent_type: explore` for read-only orientation; use the matching named tier agent when configured) with `references/agent_dispatch_spec.md`, the exact action scope, interpreter, check, and structured return contract.
-### star-plan-executor/SKILL.md
---- 1
-The active executor retains responsibility for the user's execution goal. Before a heavy launch or merge, run the shared `review_state.sh --root <run-checkout> check <run>` check (conventions §2). Reuse a passing current receipt; otherwise use the Skill tool to obtain `star-code-reviewer` for this leaf, or remediate a blocked review before recording a new passing receipt. Pass the existing execution goal and authority, and require the reviewer to return its evidence and control here. A standalone review-only request has no continuation.
-+++ 1
-The active executor retains responsibility for the user's execution goal. Before a heavy launch or merge, run the shared `review_state.sh --root <run-checkout> check <run>` check (conventions §2). Reuse a passing current receipt; otherwise obtain `star-code-reviewer` for this leaf through this host's skill invocation, or remediate a blocked review before recording a new passing receipt. Pass the existing execution goal and authority, and require the reviewer to return its evidence and control here. A standalone review-only request has no continuation.
 ### star-plan-executor/references/agent_dispatch_spec.md
 --- 1
 # Selective Delegation Brief

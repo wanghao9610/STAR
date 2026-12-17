@@ -12,3 +12,6 @@ subagent_type: general-purpose	subagent_type: coder
 headless or scripted runs	non-interactive `kimi -p` runs, no human to answer
 headless / scripted	non-interactive `kimi -p`, no human to answer
 headless/scripted	non-interactive `kimi -p`, no human to answer
+Because this skill runs with `context: fork`, read its load-time arguments from `\$ARGUMENTS`; an empty substitution means no argument\. The fork has no user turn from which to recover them\.\n\n	
+(?<=\*\*Tier:\*\* READ\.) (?=Digest and `ledger`|The run remains strictly read-only\.)	 Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. 
+use the Skill tool to obtain `star-code-reviewer` for this leaf	obtain `star-code-reviewer` for this leaf through this host's skill invocation

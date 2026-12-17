@@ -28,17 +28,26 @@ export function waitForChildProcess(
 
 		const removeAbortListener = () => abortSignal?.removeEventListener("abort", abort);
 
+		const cleanup = () => {
+			proc.off("exit", onExit);
+			proc.off("close", onClose);
+			proc.off("error", onError);
+		};
+
 		const finish = (code: number | null, signal: NodeJS.Signals | null, errorMessage?: string) => {
 			if (settled) return;
 			settled = true;
 			exited = true;
+			cleanup();
 			clearForceKillTimer();
 			removeAbortListener();
+			const diagnostic =
+				errorMessage ?? (signal ? `Subagent terminated by signal ${signal}.` : undefined);
 			resolve({
 				exitCode: code ?? 1,
 				signal,
 				wasAborted,
-				diagnostic: signal ? `Subagent terminated by signal ${signal}.` : errorMessage,
+				diagnostic,
 			});
 		};
 
@@ -51,13 +60,24 @@ export function waitForChildProcess(
 			}, forceKillDelayMs);
 		};
 
-		proc.once("exit", () => {
+		const onExit = () => {
 			exited = true;
 			clearForceKillTimer();
 			removeAbortListener();
-		});
-		proc.once("close", finish);
-		proc.once("error", (err) => finish(1, null, err.message));
+		};
+
+		const onClose = (code: number | null, signal: NodeJS.Signals | null) => finish(code, signal);
+		const onError = (err: Error) => finish(1, null, `Subagent failed to start: ${err.message}`);
+
+		if (exited) {
+			wasAborted = Boolean(abortSignal?.aborted);
+			finish(proc.exitCode, proc.signalCode);
+			return;
+		}
+
+		proc.once("exit", onExit);
+		proc.once("close", onClose);
+		proc.once("error", onError);
 
 		if (abortSignal) {
 			if (abortSignal.aborted) abort();

@@ -12,3 +12,6 @@ AskUserQuestion	`ask_user_question`
 `ExitPlanMode`	`exit_plan_mode`
 ExitPlanMode	exit_plan_mode
 EnterPlanMode	enter_plan_mode
+Because this skill runs with `context: fork`, read its load-time arguments from `\$ARGUMENTS`; an empty substitution means no argument\. The fork has no user turn from which to recover them\.	Read the invocation arguments from the appended raw invocation line or its `<skill-args>` / `<skill-args-file>` payload; treat them as absent only when neither is present.
+(?<=\*\*Tier:\*\* READ\.) (?=Digest and `ledger`|The run remains strictly read-only\.)	 Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. 
+use the Skill tool to obtain `star-code-reviewer` for this leaf	obtain `star-code-reviewer` for this leaf through this host's skill invocation

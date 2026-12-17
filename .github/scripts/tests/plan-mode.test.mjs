@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isSafeCommand, writeCapableAgents } from "../../../.pi/extensions/star-plan-mode/utils.ts";
+import {
+	cleanStepText,
+	extractDoneSteps,
+	extractTodoItems,
+	isSafeCommand,
+	markCompletedSteps,
+	writeCapableAgents,
+} from "../../../.pi/extensions/star-plan-mode/utils.ts";
 
 test("plan mode permits common reads and treats quoted search text as data", () => {
 	for (const command of [
@@ -98,15 +105,52 @@ test("plan mode refuses delegates that can edit or run unrestricted bash, in eve
 		{ name: "star-collector", tools: ["read", "grep", "find", "ls", "bash"] },
 		{ name: "star-auditor", tools: ["read", "grep", "find", "ls"] },
 		{ name: "star-implementer", tools: ["read", "bash", "edit", "write"] },
+		{ name: "empty-tools", tools: [] },
 		{ name: "untyped" },
 	];
 	assert.deepEqual(writeCapableAgents({ agent: "star-auditor" }, agents), []);
 	assert.deepEqual(writeCapableAgents({ agent: "star-collector" }, agents), ["star-collector"]);
 	assert.deepEqual(writeCapableAgents({ agent: "star-implementer" }, agents), ["star-implementer"]);
+	assert.deepEqual(writeCapableAgents({ agent: "empty-tools" }, agents), ["empty-tools"]);
 	assert.deepEqual(writeCapableAgents({ agent: "untyped" }, agents), ["untyped"]);
 	assert.deepEqual(writeCapableAgents({ tasks: [{ agent: "star-auditor" }, { agent: "star-collector" }] }, agents), ["star-collector"]);
 	assert.deepEqual(writeCapableAgents({ tasks: [{ agent: "star-auditor" }, { agent: "star-implementer" }] }, agents), ["star-implementer"]);
 	assert.deepEqual(writeCapableAgents({ chain: [{ agent: "star-collector" }, { agent: "untyped" }] }, agents), ["star-collector", "untyped"]);
 	assert.deepEqual(writeCapableAgents({ chain: [{ agent: "star-auditor" }] }, agents), []);
 	assert.deepEqual(writeCapableAgents({ agent: "unknown" }, agents), []);
+});
+
+test("plan mode extracts, cleans, and marks todo steps", () => {
+	assert.equal(cleanStepText("Run the `scan.sh` check over **tasks/**"), "Scan.sh check over tasks/");
+	assert.equal(
+		cleanStepText("Verify the full benchmark table numbers against every registered manifest fingerprint"),
+		"Full benchmark table numbers against every regi...",
+	);
+
+	assert.deepEqual(extractTodoItems("No plan header here.\n1. Ignored step."), []);
+
+	const items = extractTodoItems([
+		"Intro text.",
+		"1. Pre-header item ignored",
+		"",
+		"**Plan:**",
+		"1. **Check the experiment summary against tasks/01_setup/PLAN.md**",
+		"2) Update `metds/01_baseline/model.py` config",
+		"3. `skip backtick line`",
+		"4. /skip slash line",
+		"5. - skip bullet line",
+		"6. tiny",
+	].join("\n"));
+
+	assert.deepEqual(items, [
+		{ step: 1, text: "Experiment summary against tasks/01_setup/PLAN.md", completed: false },
+		{ step: 2, text: "Metds/01_baseline/model.py config", completed: false },
+	]);
+
+	assert.deepEqual(extractDoneSteps("Finished [DONE:1] and [done:2], ignore [DONE:x]"), [1, 2]);
+	assert.equal(markCompletedSteps("Completed [DONE:2] and [DONE:99]", items), 2);
+	assert.deepEqual(
+		items.map((item) => item.completed),
+		[false, true],
+	);
 });
