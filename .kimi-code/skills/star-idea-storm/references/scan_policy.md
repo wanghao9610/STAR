@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-idea-storm/references/scan_policy.md

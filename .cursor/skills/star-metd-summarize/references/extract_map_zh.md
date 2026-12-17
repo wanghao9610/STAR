@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-metd-summarize/references/extract_map_zh.md

@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-plan-executor/references/orient_checklist_zh.md

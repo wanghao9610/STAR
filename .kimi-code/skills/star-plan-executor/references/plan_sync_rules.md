@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-plan-executor/references/plan_sync_rules.md

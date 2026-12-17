@@ -17,7 +17,7 @@ sources:
 # Results
 
 <!-- Written by star-expt-analyst aggregate. Every number below was re-opened at its source before
-     it entered (references/aggregate_spec.md), and carries where it came from. The protocol these
+     it entered (references/aggregate-spec.md), and carries where it came from. The protocol these
      numbers were measured under is metds/evaluation.md — this file is scores only. Treat it as
      generated: to change a number, fix or re-run the run and recompile, never edit it here. -->
 
@@ -45,7 +45,7 @@ sources:
 ## 3. Ablations
 
 <!-- One table per ablation in the root §4 ablation design; the rows are its variants. The design says
-     what varies — never write why a variant won (aggregate_spec.md: never attribute a delta). -->
+     what varies — never write why a variant won (aggregate-spec.md: never attribute a delta). -->
 
 ### <ablation name>
 

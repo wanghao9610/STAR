@@ -35,7 +35,7 @@ sources:
 
 ## 2. Headline — what was learned
 
-<!-- One short paragraph, report-backed evidence only (references/digest_rubric.md, "Writing the
+<!-- One short paragraph, report-backed evidence only (references/digest-rubric.md, "Writing the
      headline"). Lead with the finding, not the activity. A kill-criterion hit always leads. Name in
      one clause what root §4 still calls for that nobody has measured. If every run is provisional,
      the headline says exactly that and nothing about their numbers. -->
@@ -53,7 +53,7 @@ sources:
 ## 4. Runs in Period — provisional (unverified)
 
 <!-- Non-exempt runs without a current analysis. Stale/unknown existing reports get progress-only rows with no numbers. EXEC_LOG only; a number appears here ONLY for a run with no analysis report at all, when the
-     log itself names it and its file (references/digest_rubric.md, Tier 2). No verdict, no scoring,
+     log itself names it and its file (references/digest-rubric.md, Tier 2). No verdict, no scoring,
      no figures. These numbers must not be quoted, compared, or entered into the results table. Write "None"
      if every in-scope run has been analyzed. -->
 
@@ -72,7 +72,7 @@ sources:
 ## 5. What Moved
 
 <!-- Diff against the previous digest's sources: list. Report-backed rows only. State the direction;
-     never the cause (references/digest_rubric.md). Omit this section entirely when there is no
+     never the cause (references/digest-rubric.md). Omit this section entirely when there is no
      previous digest; write "Nothing moved" when the diff is empty. -->
 
 | Run | Movement | From → To | Evidence |

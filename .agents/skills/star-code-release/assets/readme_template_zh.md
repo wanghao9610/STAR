@@ -1,7 +1,7 @@
 <!-- Compiled by star-code-release on <YYYY-MM-DD> · model_id: <模型 id，写入时由运行时自报；运行时未提供则写 "unrecorded"——见 docs/mds/star-workflow/research-workflow-conventions.md §8> · sources: <产物>@<日期>, … · report: wkdrs/release/RELEASE_<date>.md · Regenerate with star-code-release readme; hand edits to a section are detected and kept. -->
 
 <!-- 本模板用于 README.zh-CN.md；README.md 始终为英文，见 readme_template.md。
-     小节类型见 references/readme_map_zh.md：(M) 始终出现，来源缺失时带 TODO；
+     小节类型见 references/readme-map.md：(M) 始终出现，来源缺失时带 TODO；
      (O) 来源缺失时整节删掉——绝不注水。
      编译成文时删掉所有指引注释，只保留上面那行溯源标记。 -->
 
@@ -70,7 +70,7 @@
 ## 🛠️ 安装
 
 <!-- (M §6) 取自 ${CODE_NAME}/requirements* 与最新的 wkdrs/env_*/ENV_REPORT.md：python 版本、
-     后端、以及当初实际用的安装优先顺序。这里每条命令打印前都已解析（readme_map_zh.md 规则 2）——
+     后端、以及当初实际用的安装优先顺序。这里每条命令打印前都已解析（readme-map.md 规则 2）——
      它是陌生人跑的第一条命令，也是他们据以判断这个仓库的那条。 -->
 
 ```bash

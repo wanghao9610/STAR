@@ -38,10 +38,10 @@ model_trail:                    # 只追加：每次写入会话一条，新的�
 ## 待用户执行（红线）
 
 <!-- 用户必须自己跑的命令（重实验）。某步越过红线时，把它移到这里而非直接执行。每条：确切的命令——
-     `bash execs/scpts/<run>.sh`，也就是启动守卫认得的那个启动脚本（references/stop_line_rules_zh.md）——它产出什么、
+     `bash execs/scpts/<run>.sh`，也就是启动守卫认得的那个启动脚本（references/stop-line-rules.md）——它产出什么、
      以及用户该带回什么输出以便验证完成判据。用 scripts/launch_state.sh 绑定启动 argv、代码/审查版本、
      尝试 ID、PID、原始日志与预期产出；返回后核对匹配的退出结果并验证产出，先在本日志确认收取再删除标记
-     （references/resume_rules_zh.md）。工具追加 star-launch-receipt，保存上述身份、退出码及验证证据；
+     （references/resume-rules.md）。工具追加 star-launch-receipt，保存上述身份、退出码及验证证据；
      中断后沿用回执，不重复收取。只有验证成功且持久确认后才勾掉该条（`- [x]`），注明回执与产出。
      非零退出是失败结果，不算完成；旧记录的未知来源明确保留，不丢证据。未勾条目仍表示等待成功产出。 -->
 
@@ -60,7 +60,7 @@ model_trail:                    # 只追加：每次写入会话一条，新的�
 ## 待同步修正（尚未写回子计划）
 
 <!-- 执行过程中新出现的实质性偏差，变更项形式与 EXEC_PLAN 的"与子计划的偏差"一致
-     （references/plan_sync_rules_zh.md）。绝不为它们中断执行；收尾时向用户一次性批量确认，
+     （references/plan-sync-rules.md）。绝不为它们中断执行；收尾时向用户一次性批量确认，
      确认的行写回子计划 §2–§5 及其 `## Revision History`，然后在此勾掉。 -->
 
 - [ ] <ADDED/MODIFIED/REMOVED> §3.<n>："<原文>" → "<新做法>" —— 原因：<…>

@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-code-architect/references/repo_rubric_zh.md

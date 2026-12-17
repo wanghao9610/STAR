@@ -61,7 +61,7 @@
 
 ## 6. Checklist Results
 
-<!-- From references/release_checklist.md, blockers first, each with file:line and the fix.
+<!-- From references/release-checklist.md, blockers first, each with file:line and the fix.
      A family with nothing to report gets one line: "no findings". -->
 
 ### Secrets & machine-local paths

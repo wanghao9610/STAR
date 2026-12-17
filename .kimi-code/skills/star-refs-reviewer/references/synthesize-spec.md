@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-refs-reviewer/references/synthesize-spec.md

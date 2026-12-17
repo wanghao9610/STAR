@@ -25,7 +25,7 @@ model_trail:                    # append-only: one entry per write session, newe
 
 ## Divergences from sub-plan
 
-<!-- Material deltas between this EXEC_PLAN and the sub-plan's §2–§5 (references/plan_sync_rules.md):
+<!-- Material deltas between this EXEC_PLAN and the sub-plan's §2–§5 (references/plan-sync-rules.md):
      steps added/dropped/replaced/reordered, §2 deps wrong, §4 paths changed, §5 criterion adjusted,
      plus ENRICHED rows — values the sub-plan left unstated that a method document will cite, whose
      reason names that section. Other extra concreteness is NOT a divergence. Confirm these rows with
@@ -62,7 +62,7 @@ model_trail:                    # append-only: one entry per write session, newe
      API). For each: the exact command through the .env interpreter (conventions §3; via execs/run.sh
      where one exists), what it produces and where, and what output the user should bring back so the
      done-criterion can be verified. The command is written as the launch script execs/scpts/<run>.sh
-     (writing it is light; running it follows references/stop_line_rules.md).
+     (writing it is light; running it follows references/stop-line-rules.md).
      Each one also states its expected cost: GPUs × hours, or call count and spend. That is what the
      root plan's §4 compute budget is reconciled against — when the command comes back, the actual
      cost goes into EXEC_LOG's cost section.

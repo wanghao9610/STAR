@@ -774,7 +774,8 @@ cp -p "${ROOT_DIR}/${review_scripts}/review_state.sh" "${UPSTREAM}/${review_scri
 source_skill=".agents/skills/star-flow-status"
 mkdir -p "${UPSTREAM}/${source_skill}/scripts" "${UPSTREAM}/${source_skill}/references"
 cp -p "${ROOT_DIR}/${source_skill}/scripts/source_state.sh" "${UPSTREAM}/${source_skill}/scripts/"
-cp -p "${ROOT_DIR}/${source_skill}/references/source_state.md" "${ROOT_DIR}/${source_skill}/references/source_state_zh.md" "${UPSTREAM}/${source_skill}/references/"
+rm -f "${UPSTREAM}/${source_skill}/references/source_state.md" "${UPSTREAM}/${source_skill}/references/source_state_zh.md"
+cp -p "${ROOT_DIR}/${source_skill}/references/source-state.md" "${UPSTREAM}/${source_skill}/references/"
 mkdir -p "${UPSTREAM}/.agents/scripts"
 cp -p "${ROOT_DIR}/.agents/scripts/"* "${UPSTREAM}/.agents/scripts/"
 cp -p "${ROOT_DIR}/.cursor/hooks/star_model_id.sh" "${UPSTREAM}/.cursor/hooks/"
@@ -873,11 +874,11 @@ rm "${UPDATE_PROJECT}/${review_scripts}/review_state.sh"
 run_update execs/update.sh --force --skill star-plan-executor --harnesses cursor
 cmp -s "${ROOT_DIR}/${review_scripts}/review_state.sh" "${UPDATE_PROJECT}/${review_scripts}/review_state.sh" ||
 	fail "executor-only update omitted its shared review-validity helper"
-rm "${UPDATE_PROJECT}/${source_skill}/scripts/source_state.sh" "${UPDATE_PROJECT}/${source_skill}/references/source_state.md"
+rm "${UPDATE_PROJECT}/${source_skill}/scripts/source_state.sh" "${UPDATE_PROJECT}/${source_skill}/references/source-state.md"
 run_update execs/update.sh --force --skill star-expt-analyst --harnesses cursor
 cmp -s "${ROOT_DIR}/${source_skill}/scripts/source_state.sh" "${UPDATE_PROJECT}/${source_skill}/scripts/source_state.sh" ||
 	fail "analyst-only update omitted its shared source-validity helper"
-cmp -s "${ROOT_DIR}/${source_skill}/references/source_state.md" "${UPDATE_PROJECT}/${source_skill}/references/source_state.md" ||
+cmp -s "${ROOT_DIR}/${source_skill}/references/source-state.md" "${UPDATE_PROJECT}/${source_skill}/references/source-state.md" ||
 	fail "analyst-only update omitted its source-validity contract"
 note "the updater honors overrides, installs shared validity helpers, and reapplies model settings"
 

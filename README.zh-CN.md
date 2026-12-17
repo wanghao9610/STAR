@@ -19,6 +19,7 @@ STAR 不绑定具体框架：研究工作流只约定过程、文件位置和验
 - [目录](#目录)
 - [STAR · STAGE · STORY](#star-·-stage-·-story)
 - [主要特性](#主要特性)
+- [环境依赖](#环境依赖)
 - [项目结构](#项目结构)
 - [快速开始](#快速开始)
   - [1. 使用 STAR 创建项目](#1-使用-star-创建项目)
@@ -29,7 +30,7 @@ STAR 不绑定具体框架：研究工作流只约定过程、文件位置和验
   - [5. 启动研究工作流](#5-启动研究工作流)
 - [研究工作流](#研究工作流)
   - [模型选择建议](#模型选择建议)
-- [分宿主配置（可选）](#分宿主配置可选)
+- [支持的 Agent 宿主](#支持的-agent-宿主)
   - [会话钩子](#会话钩子)
   - [为状态收集脚本预先授权](#为状态收集脚本预先授权)
 - [项目记忆](#项目记忆)
@@ -62,7 +63,13 @@ STAR 不绑定具体框架：研究工作流只约定过程、文件位置和验
 - **受证据约束的自然行文**：覆盖回复、计划、文献笔记、进展 digest、方法文档和发布 README；改掉程式化表达，但不改事实、引用、数字、未确定性和负面结果。
 - **太大或只属于本机的东西不进版本库**：本地数据、模型权重、实验输出和环境配置默认不纳入版本控制。
 
-十五个 skill 按研究阶段分组列在[研究工作流](#研究工作流)一节：各自负责什么、产出什么，以及在你所用宿主里怎么调用；完整的端到端示例、生成文件清单和常见问题，见[研究工作流 Skills 使用指南](docs/mds/star-workflow/research-workflow-skills.zh-CN.md)。共享的行文标准及其证据保真边界见[自然写作约定](docs/mds/star-workflow/research-workflow-conventions.md#human-writing-contract)。
+十五个 skill 按研究阶段分组列在[研究工作流](#研究工作流)一节：各自负责什么、产出什么，以及在你所用宿主里怎么调用；每个 skill 的精炼速查、流水线总览与调用表见[研究工作流 Skills 使用指南](docs/mds/star-workflow/research-workflow-skills.zh-CN.md)。共享的行文标准及其证据保真边界见[自然写作约定](docs/mds/star-workflow/research-workflow-conventions.md#human-writing-contract)。
+
+## 环境依赖
+
+- **基础工具：** `git`（2.25+ 以支持稀疏更新）、Bash 3.2+，以及包含 `awk`、`tar` 和 `curl`（用于下载更新脚本）的标准 POSIX Unix 工具。
+- **零 `jq` / Python 运行时依赖：** 会话钩子、工作流辅助脚本与 `execs/update.sh` 全部基于 `.agents/scripts/` 内置的八核 Bash/awk 引擎（`json.awk`、`json.sh`、`shell_heredoc.sh`、`commit_guard.sh`、`bash_gate.sh`、`involve.sh`、`memory.sh`、`model_id.sh`），无需安装 `jq` 或 Python。实验代码本身仍使用 `.env` 中配置的 Python venv 或 Conda 环境。
+- **按需工具：** 可恢复后台启动需 `flock`（Linux）或 `shlock`（macOS）；DSH 恢复模型 id 需 `zstd`；通过 `dsh plugin` 安装 DSH 仓库内 `/star` 命令包需 `PATH` 上有 `pnpm`。详见[支持的 Agent 宿主](#支持的-agent-宿主)。
 
 ## 项目结构
 
@@ -109,8 +116,8 @@ STAR/
 ├── .cursor/hooks/          # Cursor 的钩子：model-id 溯源、项目记忆、提交守卫
 ├── .devin/hooks/           # Devin 的钩子（溯源、记忆、提交守卫、编辑与命令放行），登记在 .devin/hooks.v1.json
 ├── .devin/config.json      # 关闭 Devin 对 Claude、Codex 与 Cursor 的兼容导入
-├── .dsh/hooks/             # DSH 的会话钩子，登记在 .dsh/hooks.json（见分宿主配置）
-├── .kimi-code/hooks/       # Kimi Code 的会话钩子（见分宿主配置）
+├── .dsh/hooks/             # DSH 的会话钩子，登记在 .dsh/hooks.json（见支持的 Agent 宿主）
+├── .kimi-code/hooks/       # Kimi Code 的会话钩子（见支持的 Agent 宿主）
 ├── .pi/extensions/         # Pi 的扩展：STAR 的会话钩子，外加子代理、计划模式、结构化提问
 ├── .qwen/hooks/            # Qwen Code 的钩子：model-id 溯源、项目记忆、提交守卫、INVOLVE=low 编辑放行
 ├── .star/memory/           # 项目记忆：先前会话学到的事实（local/ 不入库）
@@ -190,7 +197,7 @@ bash /tmp/star-update.sh --adopt
 
 ### 2. 配置本地运行环境
 
-**环境依赖。** STAR 需要 `git`、Bash 3.2 或更新版本，以及包含 `awk` 的标准 Unix 工具；下载更新脚本使用 `curl`，运行更新脚本使用 `git` 和 `tar`。工作流工具与会话钩子使用仓库自带的 Bash/awk JSON 解析脚本（位于 `.agents/scripts/`），无需安装 `jq` 或 Python。可恢复的实验启动还需要 `flock`（Linux）或 `shlock`（macOS）。DSH 还需要 `zstd` 才能恢复模型 id（见[分宿主配置（可选）](#分宿主配置可选)）；通过 `dsh plugin` 安装仓库内的 `/star` 分流包时，`PATH` 上还须有 `pnpm`。
+宿主工具依赖见[环境依赖](#环境依赖)（`git`、Bash 3.2+ 与 POSIX `awk`——STAR 自身的钩子与工具不依赖 `jq` 或 Python）。
 
 复制环境配置示例文件：
 
@@ -408,11 +415,23 @@ dsh --profile YOUR_PROFILE --dump-config
 
 条件允许时，`PLAN` 与 `EXEC` 使用当前最强的可用模型通常整体效果最佳；分宿主写法与 `@<深度>` 示例见 [`.env.example`](.env.example)。
 
-具体的调用方式、完整示例、生成文件和常见问题见[研究工作流 Skills 使用指南](docs/mds/star-workflow/research-workflow-skills.zh-CN.md)；所有 skill 共享的规则——git、红线、`.env` 运行时、日期、委派与对话纪律——见[研究工作流 Skill 通用规约](docs/mds/star-workflow/research-workflow-conventions.md)。
+精炼的流水线总览与逐 skill 速查见[研究工作流 Skills 使用指南](docs/mds/star-workflow/research-workflow-skills.zh-CN.md)；所有 skill 共享的规则——git、红线、`.env` 运行时、日期、委派与对话纪律——见[研究工作流 Skill 通用规约](docs/mds/star-workflow/research-workflow-conventions.md)。
 
-## 分宿主配置（可选）
+## 支持的 Agent 宿主
 
-两项都不影响开始使用；用到哪个宿主，再做哪一项。
+STAR 原生支持九个宿主，全部共用 `.agents/scripts/` 下的八核 Bash/awk 引擎与 `.agents/commands/` 下的 `/star` 分流规则。以下可选步骤都不影响开始使用，仅在所用宿主需要时执行。
+
+| 宿主（`STAR_HARNESSES`） | Skill 根目录 | 钩子注册位置 | 编辑/命令闸门（`INVOLVE=low`） | 额外配置 |
+| --- | --- | --- | --- | --- |
+| Antigravity（`agy`） | `.agents/skills/` | `.agents/hooks.json` | `star_involve_gate.sh` | 无（随仓库带好） |
+| Claude Code（`claude`） | `.claude/skills/` | `.claude/settings.json` | `star_involve_gate.sh`、`star_bash_gate.sh` | 无（随仓库带好；`scan.sh` 已预批） |
+| Codex（`codex`） | `.agents/skills/` + `.codex/skills/` | `.codex/hooks.json` | `star_involve_gate.sh` | 跑 `/hooks` 批准；可选 `$star` 插件 |
+| Cursor（`cursor`） | `.cursor/skills/` | `.cursor/hooks.json` | — | 无（随仓库带好） |
+| Devin（`devin`） | `.agents/skills/` + `.devin/skills/` | `.devin/hooks.v1.json` | `star_involve_gate.sh`、`star_bash_gate.sh` | 无（随仓库带好；已关闭跨工具导入） |
+| DSH（`dsh`） | `.dsh/skills/` | `.dsh/hooks.json`（经 bridge） | —（workspace-write 沙箱） | `bash .dsh/hooks/install.sh` + 可选 `dsh plugin` |
+| Kimi Code（`kimi`） | `.kimi-code/skills/` | `~/.kimi-code/config.toml` | — | `bash .kimi-code/hooks/install.sh` + 可选 `/plugins install` |
+| Pi（`pi`） | `.pi/skills/` | `.pi/extensions/star-hooks/index.ts` | —（无权限弹窗） | 信任项目（`/trust`） |
+| Qwen Code（`qwen`） | `.qwen/skills/` | `.qwen/settings.json` | `star_involve_gate.sh` | 无（随仓库带好；`scan.sh` 已预批） |
 
 ### 会话钩子
 
@@ -556,7 +575,7 @@ bash execs/configure.sh
 
 接口缺失、模型不可用或命名代理配置过期时，会说明情况，不把请求模型当成已经运行的模型；报告记录受托者的实际模型。Claude Code 借状态查看与实验摘要自己的清单，以 READ 模型分叉运行它们；在其他宿主上，这两个技能和你敲下的其他技能一样在会话里跑。
 
-上游同路径文件会直接覆盖本地版本，上游新增文件也会被加入；更新范围内，只存在于本地的文件，包括你自己的，都会保留。STAR 自 2026-09-23 起停止提供的文件，更新同样会保留：每个 `SKILL_zh.md`、`.agents/commands/star.zh-CN.md`、`.agents/commands/star-auto.zh-CN.md`、并入规约的四份工作流规范（`memory_spec.md`、`model_id_spec.md`、`harness-adapters.md`、`human-writing-guide.md`）及其 `.zh-CN.md` 副本、`research-workflow-conventions.zh-CN.md` 与 `AGENTS.zh-CN.md`。其中位于更新范围内的，`--diff` 会和你自己的文件、更早版本停止提供的文件一样列为 `extra`。来自 STAR 的这些文件请自行删除；旧规范已与规约不符。同样地，`docs/mds/star-workflow/research-workflow-skills.md`、`research-workflow-skills.zh-CN.md` 以及 `docs/srcs/` 下 STAR 自有的图片（`star-project-icon.png`、`star-research-workflow.png`、`star-research-workflow.svg`）已不再向下游同步；旧项目里已有的副本会保持原样，可按需手动删除。更新不会修改其他目录、当前分支、Git remote 或暂存区。建议更新前提交当前工作，更新后使用 `git status` 和 `git diff` 检查并提交结果。
+上游同路径文件会直接覆盖本地版本，上游新增文件也会被加入；更新范围内，只存在于本地的文件，包括你自己的，都会保留。已退役的 STAR 产物——包括被取代的 `*_core.sh` 钩子核、已删除的 `references/*_zh.md`、已更名的下划线 `references/*.md`，以及更早停止提供的旧规范（`memory_spec.md`、`model_id_spec.md`、`harness-adapters.md`、`human-writing-guide.md`、`research-workflow-conventions.zh-CN.md`、`AGENTS.zh-CN.md`）——会在更新时列出而不自动删除；需要清理时运行 `bash execs/update.sh --prune-retired` 即可。同样地，`docs/mds/star-workflow/research-workflow-skills.md`、`research-workflow-skills.zh-CN.md` 以及 `docs/srcs/` 下 STAR 自有的图片（`star-project-icon.png`、`star-research-workflow.png`、`star-research-workflow.svg`）已不再向下游同步；旧项目里已有的副本会保持原样，可按需手动删除。更新不会修改其他目录、当前分支、Git remote 或暂存区。建议更新前提交当前工作，更新后使用 `git status` 和 `git diff` 检查并提交结果。
 
 ## 项目约定
 
@@ -588,13 +607,7 @@ bash execs/configure.sh
 
 ## 更新日志
 
-按日期列出要点，最新在前。`bash execs/update.sh` 跟随 `main`。
-
-- **2026-12-16** —— STAR 从七个宿主扩展到九个，新增对 Antigravity（`agy`）与 Devin（`devin`）的原生支持。Antigravity 在 `.agy/` 提供钩子与 `/star`/`/star-auto` 包装并经 `.agents/hooks.json` 与 `.agents/skills.json` 注册，Devin 在 `.devin/` 提供钩子、规则、具名档位代理及七个 `†` skill 的仅限用户触发包装。两个宿主已完整接入 `execs/update.sh`、`execs/configure.sh` 与一致性检查套件。
-- **2026-12-16** —— 钩子与工作流辅助脚本改用内置的 Bash/awk JSON 与状态引擎（`.agents/scripts/`），不再依赖 Python 或 `jq`。确定性校验脚本（`review_state.sh`、`launch_state.sh`、`findings.sh`、`validate.sh`）在各技能树中强制内容绑定的代码审查门禁、幂等启动回执与问题项闭环。离线 Shell 与 Node 回归套件（`check_workflow.sh`、`check_all.sh`）在 Linux 与 macOS 上持续校验这些不变量。
-- **2026-10-23** —— 工作流复用已有授权，由当前负责人连续处理有依赖的动作，并按验证完成的工作单元提交；纯工程任务可跳过实验设计审查，并在记录证据后免于实验分析。分析、结果表、方法文档和环境报告绑定已核验输入，可识别同日修改和运行环境变化。共享工具、回归检查与中英文指南在七棵技能树中同步遵循这些规则。
-
-更早版本的完整记录（`2026-10-06` 至 `2026-07-15`）见 [CHANGELOG.md](CHANGELOG.md)。
+完整发布历史（按日期最新在前）见 [CHANGELOG.md](CHANGELOG.md)（`bash execs/update.sh` 跟随 `main`）。
 
 ## 引用
 

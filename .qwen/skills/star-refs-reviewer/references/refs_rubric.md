@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-refs-reviewer/references/refs_rubric.md

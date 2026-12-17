@@ -17,7 +17,7 @@ sources:
 # 结果
 
 <!-- 由 star-expt-analyst aggregate 写入。下面每个数字入表前都在其来源处重开确认过
-     （references/aggregate_spec_zh.md），并携带它的出处。这些数字是在什么协议下测出来的，见
+     （references/aggregate-spec.md），并携带它的出处。这些数字是在什么协议下测出来的，见
      metds/evaluation.md——本文件只放分数。请把它当作生成物：要改一个数字，去修或重跑那个 run
      再重新编译，绝不在这里手改。 -->
 
@@ -44,7 +44,7 @@ sources:
 ## 3. 消融
 
 <!-- 根 §4 消融设计里每个消融一张表，行是它的各变体。设计说明什么在变——绝不写某个变体为什么赢
-     （aggregate_spec_zh.md：绝不归因差值）。 -->
+     （aggregate-spec.md：绝不归因差值）。 -->
 
 ### <消融名称>
 

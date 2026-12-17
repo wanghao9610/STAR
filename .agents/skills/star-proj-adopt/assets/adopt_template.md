@@ -45,7 +45,7 @@ model_trail:                    # append-only: one entry per write session, newe
 
 ## 4. Work inventory
 
-<!-- One row per identifiable unit of finished or in-flight work, per references/adopt_spec.md §5.
+<!-- One row per identifiable unit of finished or in-flight work, per references/adopt-spec.md §5.
      Descriptive only. `state`: built / run / concluded / abandoned. Every row carries evidence. -->
 
 | id | what | state | evidence | run_dir | metric (verbatim) |

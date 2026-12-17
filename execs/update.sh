@@ -126,6 +126,119 @@ RETIRED_STAR_PATHS=(
     "docs/mds/star-workflow/research-workflow-conventions.zh-CN.md"
     "AGENTS.zh-CN.md"
 )
+# Skill reference *_zh.md files removed in Phase 7 and underscore reference
+# filenames renamed to kebab-case (plus moved refs_index_template.md), expanded
+# across every skill root so --prune-retired cleans obsolete copies everywhere.
+RETIRED_SKILL_SUBPATHS=(
+    "star-code-architect/references/branch_a.md"
+    "star-code-architect/references/branch_a_zh.md"
+    "star-code-architect/references/orchestration_spec.md"
+    "star-code-architect/references/orchestration_spec_zh.md"
+    "star-code-architect/references/rebrand_checklist.md"
+    "star-code-architect/references/rebrand_checklist_zh.md"
+    "star-code-architect/references/repo_rubric.md"
+    "star-code-architect/references/repo_rubric_zh.md"
+    "star-code-architect/references/survey_spec.md"
+    "star-code-architect/references/survey_spec_zh.md"
+    "star-code-release/references/gather_rubric.md"
+    "star-code-release/references/gather_rubric_zh.md"
+    "star-code-release/references/readme_map.md"
+    "star-code-release/references/readme_map_zh.md"
+    "star-code-release/references/release_checklist.md"
+    "star-code-release/references/release_checklist_zh.md"
+    "star-code-reviewer/references/review_rubric.md"
+    "star-code-reviewer/references/review_rubric_zh.md"
+    "star-env-builder/references/add_mode.md"
+    "star-env-builder/references/add_mode_zh.md"
+    "star-env-builder/references/dependency_resolution.md"
+    "star-env-builder/references/dependency_resolution_zh.md"
+    "star-env-builder/references/installer_policy.md"
+    "star-env-builder/references/installer_policy_zh.md"
+    "star-env-builder/references/runnable_check_spec.md"
+    "star-env-builder/references/runnable_check_spec_zh.md"
+    "star-expt-analyst/references/aggregate_spec.md"
+    "star-expt-analyst/references/aggregate_spec_zh.md"
+    "star-expt-analyst/references/aggregate_step.md"
+    "star-expt-analyst/references/aggregate_step_zh.md"
+    "star-expt-analyst/references/analysis_rubric.md"
+    "star-expt-analyst/references/analysis_rubric_zh.md"
+    "star-expt-analyst/references/watch_step.md"
+    "star-expt-analyst/references/watch_step_zh.md"
+    "star-expt-digest/references/digest_rubric.md"
+    "star-expt-digest/references/digest_rubric_zh.md"
+    "star-expt-digest/references/ledger_spec.md"
+    "star-expt-digest/references/ledger_spec_zh.md"
+    "star-expt-digest/references/scope_spec.md"
+    "star-expt-digest/references/scope_spec_zh.md"
+    "star-flow-status/references/source_state.md"
+    "star-flow-status/references/source_state_zh.md"
+    "star-flow-status/references/status_spec.md"
+    "star-flow-status/references/status_spec_zh.md"
+    "star-idea-storm/references/idea_rubric.md"
+    "star-idea-storm/references/idea_rubric_zh.md"
+    "star-idea-storm/references/question_bank.md"
+    "star-idea-storm/references/question_bank_zh.md"
+    "star-idea-storm/references/scan_policy.md"
+    "star-idea-storm/references/scan_policy_zh.md"
+    "star-metd-summarize/references/extract_map.md"
+    "star-metd-summarize/references/extract_map_zh.md"
+    "star-plan-coach/references/plan_rubric.md"
+    "star-plan-coach/references/plan_rubric_zh.md"
+    "star-plan-coach/references/question_bank.md"
+    "star-plan-coach/references/question_bank_zh.md"
+    "star-plan-decomposer/references/decomposition_axes.md"
+    "star-plan-decomposer/references/decomposition_axes_zh.md"
+    "star-plan-decomposer/references/naming_convention.md"
+    "star-plan-decomposer/references/naming_convention_zh.md"
+    "star-plan-decomposer/references/subplan_rubric.md"
+    "star-plan-decomposer/references/subplan_rubric_zh.md"
+    "star-plan-executor/references/agent_dispatch_spec.md"
+    "star-plan-executor/references/agent_dispatch_spec_zh.md"
+    "star-plan-executor/references/branch_rules.md"
+    "star-plan-executor/references/branch_rules_zh.md"
+    "star-plan-executor/references/design_check.md"
+    "star-plan-executor/references/design_check_zh.md"
+    "star-plan-executor/references/exec_rubric.md"
+    "star-plan-executor/references/exec_rubric_zh.md"
+    "star-plan-executor/references/orient_checklist.md"
+    "star-plan-executor/references/orient_checklist_zh.md"
+    "star-plan-executor/references/plan_sync_rules.md"
+    "star-plan-executor/references/plan_sync_rules_zh.md"
+    "star-plan-executor/references/resume_rules.md"
+    "star-plan-executor/references/resume_rules_zh.md"
+    "star-plan-executor/references/sizing_check.md"
+    "star-plan-executor/references/sizing_check_zh.md"
+    "star-plan-executor/references/stop_line_rules.md"
+    "star-plan-executor/references/stop_line_rules_zh.md"
+    "star-plan-reviser/references/drop_rules.md"
+    "star-plan-reviser/references/drop_rules_zh.md"
+    "star-plan-reviser/references/review_spec.md"
+    "star-plan-reviser/references/review_spec_zh.md"
+    "star-plan-reviser/references/revision_rules.md"
+    "star-plan-reviser/references/revision_rules_zh.md"
+    "star-proj-adopt/references/adopt_spec.md"
+    "star-proj-adopt/references/adopt_spec_zh.md"
+    "star-proj-adopt/references/backfill_zh.md"
+    "star-refs-reviewer/references/refs_rubric.md"
+    "star-refs-reviewer/references/refs_rubric_zh.md"
+    "star-refs-reviewer/references/score_spec.md"
+    "star-refs-reviewer/references/score_spec_zh.md"
+    "star-refs-reviewer/references/source_policy.md"
+    "star-refs-reviewer/references/source_policy_zh.md"
+    "star-refs-reviewer/references/survey_spec.md"
+    "star-refs-reviewer/references/survey_spec_zh.md"
+    "star-refs-reviewer/references/synthesize_spec.md"
+    "star-refs-reviewer/references/synthesize_spec_zh.md"
+    "star-refs-reviewer/references/venue_tiers.md"
+    "star-refs-reviewer/references/venue_tiers_zh.md"
+    "star-refs-reviewer/assets/refs_index_template.md"
+)
+for _retired_root in "${SKILL_ROOTS[@]}"; do
+    for _retired_sub in "${RETIRED_SKILL_SUBPATHS[@]}"; do
+        RETIRED_STAR_PATHS+=("${_retired_root}/${_retired_sub}")
+    done
+done
+unset _retired_root _retired_sub
 # Paths introduced after the harness trees they belong to. A pinned older ref
 # may legitimately omit them; both update and adopt skip those paths while
 # retaining fatal errors for every other missing managed path.
@@ -147,7 +260,7 @@ is_optional_path() {
         ".agents/scripts") return 0 ;;
         ".agents/skills/star-code-reviewer/scripts") return 0 ;;
         ".agents/skills/star-flow-status/scripts/source_state.sh") return 0 ;;
-        .agents/skills/star-flow-status/references/source_state*.md) return 0 ;;
+        .agents/skills/star-flow-status/references/source[-_]state*.md) return 0 ;;
         "execs/configure.sh")      return 0 ;;
     esac
     return 1
@@ -611,9 +724,9 @@ detect_retired_paths() {
     local rel
     FOUND_RETIRED=()
     for rel in "${RETIRED_STAR_PATHS[@]}"; do
+        [[ -e "${ROOT_DIR}/${rel}" || -L "${ROOT_DIR}/${rel}" ]] || continue
         path_selected "${rel}" || continue
         [[ ! -e "${SOURCE_DIR}/${rel}" && ! -L "${SOURCE_DIR}/${rel}" ]] || continue
-        [[ -e "${ROOT_DIR}/${rel}" || -L "${ROOT_DIR}/${rel}" ]] || continue
         FOUND_RETIRED+=("${rel}")
     done
 }
@@ -1060,8 +1173,7 @@ elif [[ -n "${SKILL_NAME}" ]]; then
     case "${SKILL_NAME}" in
         star-plan-executor|star-expt-analyst|star-expt-digest|star-metd-summarize|star-env-builder|star-code-release)
             SYNC_PATHS+=(".agents/skills/star-flow-status/scripts/source_state.sh" \
-                ".agents/skills/star-flow-status/references/source_state.md" \
-                ".agents/skills/star-flow-status/references/source_state_zh.md") ;;
+                ".agents/skills/star-flow-status/references/source-state.md") ;;
     esac
     filter_paths "${SYNC_PATHS[@]}"
     SYNC_PATHS=("${FILTERED[@]}")

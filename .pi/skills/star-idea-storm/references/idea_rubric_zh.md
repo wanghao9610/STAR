@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-idea-storm/references/idea_rubric_zh.md

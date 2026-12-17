@@ -10,9 +10,9 @@ description: >-
 
 Invocation: `star-env-builder [ENV_NAME | add <package>…] [DESCRIPTION]`. Resolve `add` first; every following package token belongs to that mode. Otherwise use the given environment name, else `.env`'s `ENV_NAME`, else its `CODE_NAME`. Natural language may set requirements or authorize the build; ask only when the environment target, dependency choice, cost, or destructive handling remains unresolved.
 
-**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
+**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections, English references, and localized templates this task needs.
 
-**Source bindings.** Follow `.agents/skills/star-flow-status/references/source_state.md` (Chinese: `source_state_zh.md`) after runnable checks and the last authorized configuration/report write. Record `environment` only for a verified report, using `--runtime` with the actually checked ENV_PY and all dependency definitions/lock files. A partial or blocked report never receives a passing binding. The currently configured interpreter must match before handing off as ready. Add mode preserves verification only when its prior baseline was current and checks cover every installed change, including transitive upgrades; otherwise perform the affected checks or retain partial/blocked.
+**Source bindings.** Follow `.agents/skills/star-flow-status/references/source-state.md` after runnable checks and the last authorized configuration/report write. Record `environment` only for a verified report, using `--runtime` with the actually checked ENV_PY and all dependency definitions/lock files. A partial or blocked report never receives a passing binding. The currently configured interpreter must match before handing off as ready. Add mode preserves verification only when its prior baseline was current and checks cover every installed change, including transitive upgrades; otherwise perform the affected checks or retain partial/blocked.
 
 ## Role
 
@@ -25,9 +25,9 @@ Build the environment; do not implement or refactor research code. The only writ
 1. **`.env` is the only path source; never activate** (conventions §3). Resolve the target interpreter once — `ENV_PY = $CONDA_HOME/envs/<ENV_NAME>/bin/python` or `<project>/.venv/bin/python` — and run everything through that absolute path. This skill owns the environment: only it may create, rename, or install into one.
 2. **Show the install plan; ask only for unresolved material choices.** A clear request to build or extend the named environment authorizes the matching plan once its dependencies and cost stay within that request. Ask via ask_user_question when the target, dependency set, CUDA choice, cost, or treatment of an existing environment remains unresolved; everything settled runs autonomously.
 3. **Rename, never delete.** An existing environment is backed up by renaming it to `<name>_<YYYYMMDD>` — the date from `date +%Y%m%d` at run time, never invented. Stale backups are the user's to clean.
-4. **Category is policy; the install order is uv > pip > conda.** framework (CUDA-coupled, index-pinned) / runtime (ordinary PyPI) / optional (logging, viz, dev extras) / conda.txt (system-isolation items). Each category has its own route and failure handling: prefer uv, fall back to pip per package, conda only for the whitelist and only under a conda backend. Policy: `references/installer_policy.md`.
-5. **Adopt what exists; generate only what is missing.** Generated dependencies come from packaging metadata before import scanning (`references/dependency_resolution.md`), go into `requirements.txt` plus a `requirements/` folder, and are committed once the build is verified.
-6. **Evidence-based acceptance.** Run the three runnable-check layers yourself (`references/runnable_check_spec.md`) and report what was verified with evidence, not that it "works" (AGENTS.md §11). The report and version list go to `wkdrs/env_<ENV_NAME>_<date>/`.
+4. **Category is policy; the install order is uv > pip > conda.** framework (CUDA-coupled, index-pinned) / runtime (ordinary PyPI) / optional (logging, viz, dev extras) / conda.txt (system-isolation items). Each category has its own route and failure handling: prefer uv, fall back to pip per package, conda only for the whitelist and only under a conda backend. Policy: `references/installer-policy.md`.
+5. **Adopt what exists; generate only what is missing.** Generated dependencies come from packaging metadata before import scanning (`references/dependency-resolution.md`), go into `requirements.txt` plus a `requirements/` folder, and are committed once the build is verified.
+6. **Evidence-based acceptance.** Run the three runnable-check layers yourself (`references/runnable-check-spec.md`) and report what was verified with evidence, not that it "works" (AGENTS.md §11). The report and version list go to `wkdrs/env_<ENV_NAME>_<date>/`.
 
 ## Workflow
 
@@ -55,7 +55,7 @@ Build the environment; do not implement or refactor research code. The only writ
 
 ### Step 3: Resolve dependencies (first signal wins)
 
-Recipe and mapping table: `references/dependency_resolution.md`.
+Recipe and mapping table: `references/dependency-resolution.md`.
 
 1. `${CODE_NAME}/requirements.txt` or `${CODE_NAME}/requirements/` exists → adopt as-is; never rewrite, reorder, or "improve" it.
 2. Else packaging metadata — `pyproject.toml [project.dependencies]`, `setup.py` / `setup.cfg` `install_requires`, `environment.yml` — transcribe into the generated requirements files, keeping every version constraint.
@@ -69,7 +69,7 @@ Present the backend, environment, Python version, dependency source, package cou
 
 ### Step 5: Install (uv > pip > conda)
 
-Policy, whitelist, and wheel-index matrix: `references/installer_policy.md`. Order: `conda.txt` (conda backend only) → `framework.txt` → `runtime.txt` → `optional.txt` (only if approved) → editable project install (`--no-deps -e`) when packaging metadata exists.
+Policy, whitelist, and wheel-index matrix: `references/installer-policy.md`. Order: `conda.txt` (conda backend only) → `framework.txt` → `runtime.txt` → `optional.txt` (only if approved) → editable project install (`--no-deps -e`) when packaging metadata exists.
 
 - uv present → `uv pip install --python $ENV_PY -r <file>`; uv absent → ask once: install uv / use pip for this run.
 - Per-package failure → retry via pip (≤2 attempts total per package) → still failing: record it, continue with the rest, resolve or hand over at the end.
@@ -79,7 +79,7 @@ Policy, whitelist, and wheel-index matrix: `references/installer_policy.md`. Ord
 
 ### Step 6: Runnable check (three layers, run directly)
 
-Spec and evidence format: `references/runnable_check_spec.md`.
+Spec and evidence format: `references/runnable-check-spec.md`.
 
 - **L1 imports**: every distribution in framework + runtime (and installed optional) imports and reports a version through `$ENV_PY`.
 - **L2 framework**: `torch.cuda.is_available()` + device count + a small tensor op on the device (mps on macOS; CPU-only boxes noted as expected, not failed).
@@ -98,7 +98,7 @@ A failed layer → diagnose from the traceback, fix (a missing transitive dep go
 
 ### Step 8: Add packages (add mode only)
 
-`add <package>…` runs this step and no other, and its seven items — resolving `ENV_PY`, categorising each package, the confirmation point nothing installs before, the tiered install, the runnable check on the new packages alone, the requirements and report updates, and the closing report — are in `references/add_mode.md`, read when that is the mode and not before. A run that builds or repairs an environment reads none of it.
+`add <package>…` runs this step and no other, and its seven items — resolving `ENV_PY`, categorising each package, the confirmation point nothing installs before, the tiered install, the runnable check on the new packages alone, the requirements and report updates, and the closing report — are in `references/add-mode.md`, read when that is the mode and not before. A run that builds or repairs an environment reads none of it.
 
 ## State & File Rules
 

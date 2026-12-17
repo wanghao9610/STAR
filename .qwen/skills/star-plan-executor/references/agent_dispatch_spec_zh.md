@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-plan-executor/references/agent_dispatch_spec_zh.md

@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-plan-reviser/references/review_spec.md

@@ -1,0 +1,1 @@
+../../../../.agents/skills/star-plan-decomposer/references/naming-convention.md

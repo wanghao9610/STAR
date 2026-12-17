@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-plan-executor/references/stop_line_rules.md

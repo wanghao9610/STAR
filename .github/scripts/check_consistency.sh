@@ -621,7 +621,9 @@ if ! run_perl_report "Check 4b" -e '
 fi
 (( plugin_errors == 0 )) && note "Codex, Kimi, DSH, Antigravity and Devin router packages, .pi/prompts, and named-agent rosters all valid"
 
-# 5. Bilingual twins: every reference and asset .md has its _zh.md counterpart.
+# 5. Bilingual twins & references hygiene: assets/*.md keep bilingual _zh.md
+#    twins (assets/refs_index_template_zh.md pairs with references/refs-index-template.md),
+#    references/*.md are English kebab-case with zero *_zh.md, and SKILL_zh.md is forbidden.
 section "Bilingual twins in skill trees"
 twin_errors=0
 if ! run_perl_report "Check 5" -e '
@@ -632,7 +634,23 @@ if ! run_perl_report "Check 5" -e '
         $md{$f} = 1;
     }
     for my $f (sort keys %md) {
-        next if $f =~ m{/star-code-architect/assets/upstream_template\.md$} || $f =~ m{/SKILL\.md$};
+        next if $f =~ m{/SKILL\.md$};
+        if ($f =~ m{/references/([^/]+)$}) {
+            my $base = $1;
+            if ($base =~ /_zh\.md$/) {
+                print "FAIL\t$f: skill references/ are English-only (no *_zh.md)\n";
+            } elsif ($base !~ /^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/) {
+                print "FAIL\t$f: skill reference filename must be kebab-case\n";
+            }
+            next;
+        }
+        next unless $f =~ m{/assets/};
+        if ($f =~ m{^([^/]+/skills/star-refs-reviewer)/assets/refs_index_template_zh\.md$}) {
+            my $en = "$1/references/refs-index-template.md";
+            print "FAIL\t$f has no English counterpart ($en)\n" unless $md{$en} || -f $en;
+            next;
+        }
+        next if $f =~ m{/star-code-architect/assets/upstream_template\.md$};
         if ($f =~ /_zh\.md$/) {
             (my $en = $f) =~ s/_zh\.md$/.md/;
             print "FAIL\t$f has no English counterpart\n" unless $md{$en} || -f $en;
@@ -648,10 +666,10 @@ while IFS= read -r f; do
     fail "${f}: SKILL.md has no Chinese edition; a Chinese run reads SKILL.md and replies in Chinese"
     twin_errors=1
 done < <(find -L "${SKILL_ROOTS[@]}" .agy/skills .codex/skills .codex/plugins .devin/skills .kimi-code/plugins -name SKILL_zh.md | sort)
-(( twin_errors == 0 )) && note "every reference and asset .md file has its bilingual twin; no tree or plugin carries a SKILL_zh.md"
+(( twin_errors == 0 )) && note "every asset template has its bilingual twin, references/ are English kebab-case with zero *_zh.md, and no tree or plugin carries a SKILL_zh.md"
 
 # 5b. EN/ZH heading-level sequence parity (h1-h4, ignoring fenced code blocks)
-#     across all bilingual pairs in .agents/skills/.
+#     across all bilingual asset pairs in .agents/skills/.
 section "EN/ZH heading-level parity in .agents/skills"
 en_zh_errors=0
 en_zh_report="${TMP_DIR}/en-zh-parity"
@@ -676,12 +694,16 @@ if ! perl -CSD -Mutf8 -e '
         return join(",", @lvls);
     }
     my $pairs = 0;
-    while (my $en = <STDIN>) {
-        chomp $en;
-        next unless $en =~ m{^\.agents/skills/.*\.md$};
-        next if $en =~ m{/SKILL\.md$} || $en =~ /_zh\.md$/;
-        (my $zh = $en) =~ s/\.md$/_zh.md/;
-        next unless -f $zh;
+    while (my $zh = <STDIN>) {
+        chomp $zh;
+        next unless $zh =~ m{^\.agents/skills/[^/]+/assets/.*_zh\.md$};
+        my $en;
+        if ($zh eq ".agents/skills/star-refs-reviewer/assets/refs_index_template_zh.md") {
+            $en = ".agents/skills/star-refs-reviewer/references/refs-index-template.md";
+        } else {
+            ($en = $zh) =~ s/_zh\.md$/.md/;
+        }
+        next unless -f $en;
         $pairs++;
         my $le = heading_levels($en);
         my $lz = heading_levels($zh);
@@ -1442,7 +1464,7 @@ rm -f "${section_meta}"
 section "Grepped literals have a producer"
 LITERAL_REGISTRY=(
     "Sub-plans|star-plan-decomposer/SKILL.md"
-    "Revision History|star-plan-reviser/references/revision_rules.md"
+    "Revision History|star-plan-reviser/references/revision-rules.md"
     "Plan-level finding|star-plan-executor/assets/exec_log_template.md"
     "analysis:|star-plan-executor/assets/exec_log_template.md"
     "star-source-state|star-flow-status/scripts/source_state.sh"
@@ -1450,7 +1472,7 @@ LITERAL_REGISTRY=(
     "[TBD]|star-plan-decomposer/SKILL.md"
     "【待定】|star-plan-decomposer/SKILL.md"
     "model_trail:|star-plan-coach/assets/plan_template.md"
-    "model_id|star-code-reviewer/assets/code_review_template.md,star-plan-reviser/assets/review_report_template.md,star-refs-reviewer/assets/refs_index_template.md"
+    "model_id|star-code-reviewer/assets/code_review_template.md,star-plan-reviser/assets/review_report_template.md,star-refs-reviewer/references/refs-index-template.md"
     "review_gate:|star-code-reviewer/assets/code_review_template.md,star-code-reviewer/SKILL.md"
     "star-launch-receipt|star-plan-executor/assets/exec_log_template.md,star-plan-executor/SKILL.md"
     "finding_id|star-plan-reviser/assets/review_report_template.md,star-plan-reviser/SKILL.md"
@@ -1589,10 +1611,8 @@ AGENTS_SECTIONS=(
 CITATION_LABELS=(
     "Project Layout|§[0-9]+ layout"
     "Project Layout|[Ll]ayout (conformance|rules) \((AGENTS\.md )?§[0-9]+\)"
-    "Project Layout|布局(符合度|规则)（(AGENTS\.md )?§[0-9]+）"
     "Project Runtime|§[0-9]+ runtime"
     "Project Runtime|§[0-9]+: no hardcoded"
-    "Project Runtime|§[0-9]+：禁止硬编码"
     "Simplicity First|§[0-9]+ simplicity"
     "Surgical Changes|§[0-9]+ surgical"
 )
@@ -1787,17 +1807,21 @@ if ! run_perl_report "Check 18" -CSD -Mutf8 -e '
         my $dir = dirname($guide);
 
         if ($mode eq "guide") {
-            my @sec_headings = grep { /^## [0-9]+\./ } @lines;
+            my @h2 = grep { /^## / } @lines;
+            if (scalar(@h2) != 4) {
+                print "FAIL\t$guide: has " . scalar(@h2) . " top-level ## sections, expected 4\n";
+            }
+            my @skill_h3 = map { /^### (star-[a-z-]+)\r?$/ ? ($1) : () } @lines;
             for my $skill (@skills) {
-                my $n = grep { index($_, "`$skill`") >= 0 } @sec_headings;
+                my $n = grep { $_ eq $skill } @skill_h3;
                 if ($n != 1) {
-                    print "FAIL\t$guide: $n sections for $skill, expected 1 — a skill was added, removed, or renamed without the guide\n";
+                    print "FAIL\t$guide: $n ### sections for $skill, expected 1 — a skill was added, removed, or renamed without the guide\n";
                 }
             }
-            my $sections = grep { /^## [0-9]+\. `star-/ } @lines;
+            my $sections = scalar(@skill_h3);
             my $exp = scalar(@skills);
             if ($sections != $exp) {
-                print "FAIL\t$guide has $sections per-skill sections for $exp skills\n";
+                print "FAIL\t$guide has $sections per-skill ### sections for $exp skills\n";
             }
         } else {
             for my $skill (@skills) {
@@ -1805,6 +1829,30 @@ if ! run_perl_report "Check 18" -CSD -Mutf8 -e '
                 if ($content !~ /$q(?:[^A-Za-z0-9_-]|$)/m) {
                     print "FAIL\t$guide never names $skill — a skill was added or renamed without the landing page\n";
                 }
+            }
+            my @req_h2 = ($guide eq "README.md")
+                ? ("## Requirements", "## Agent harnesses", "## Change log", "## Citation", "## License")
+                : ("## 环境依赖", "## 支持的 Agent 宿主", "## 更新日志", "## 引用", "## 许可证");
+            for my $h (@req_h2) {
+                my $qh = quotemeta($h);
+                if ($content !~ /^$qh\r?$/m) {
+                    print "FAIL\t$guide is missing required top-level section: $h\n";
+                }
+            }
+            my $cl_hdr = ($guide eq "README.md") ? "## Change log" : "## 更新日志";
+            my $in_cl = 0;
+            my ($cl_link, $cl_bullets) = (0, 0);
+            for my $line (@lines) {
+                if ($line =~ /^## /) {
+                    $in_cl = ($line =~ /^\Q$cl_hdr\E\r?$/) ? 1 : 0;
+                    next;
+                }
+                next unless $in_cl;
+                $cl_link = 1 if index($line, "CHANGELOG.md") >= 0;
+                $cl_bullets++ if $line =~ /^- \*\*[0-9]{4}-[0-9]{2}-[0-9]{2}\*\*/;
+            }
+            if (!$cl_link || $cl_bullets > 0) {
+                print "FAIL\t$guide: $cl_hdr must be a concise link to CHANGELOG.md (no inline date bullets)\n";
             }
         }
 

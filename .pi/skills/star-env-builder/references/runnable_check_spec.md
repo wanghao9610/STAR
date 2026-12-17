@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-env-builder/references/runnable_check_spec.md

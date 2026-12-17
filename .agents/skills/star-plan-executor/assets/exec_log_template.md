@@ -42,11 +42,11 @@ able to resume from this file alone: skip `done` steps, continue from the first 
 
 <!-- Commands the user must run (heavy experiments). Move a step here instead of running it when it
      crosses the STOP line. Each item: the exact command — `bash execs/scpts/<run>.sh`, the launch
-     script the launch guard recognizes (references/stop_line_rules.md) — what it produces, and what
+     script the launch guard recognizes (references/stop-line-rules.md) — what it produces, and what
      output to bring back for done-criterion verification. Bind launch argv, code/review versions,
      attempt ID, PID, raw log and expected outputs through scripts/launch_state.sh; on return verify
      the matching exit and outputs, then acknowledge collection into this existing log before removing
-     markers (references/resume_rules.md). The helper appends a star-launch-receipt with that identity,
+     markers (references/resume-rules.md). The helper appends a star-launch-receipt with that identity,
      exit code and verification evidence; reuse it after interruption instead of collecting twice.
      Tick the item (`- [x]`) only after verified success and durable acknowledgment, naming its receipt
      and outputs. A nonzero exit is a failed result, not completion; legacy unknown provenance stays
@@ -68,7 +68,7 @@ able to resume from this file alone: skip `done` steps, continue from the first 
 ## Pending amendments (not yet synced to sub-plan)
 
 <!-- Material deviations that emerged DURING execution, in the same delta form as EXEC_PLAN's
-     "Divergences from sub-plan" (references/plan_sync_rules.md). Never interrupt the run for these;
+     "Divergences from sub-plan" (references/plan-sync-rules.md). Never interrupt the run for these;
      at finalize they are batch-confirmed with the user, and confirmed rows are synced into the
      sub-plan's §2–§5 + its `## Revision History`, then checked off here. -->
 

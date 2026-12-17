@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-idea-storm/references/question_bank_zh.md

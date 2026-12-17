@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-expt-digest/references/scope_spec.md

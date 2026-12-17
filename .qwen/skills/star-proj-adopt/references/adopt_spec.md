@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-proj-adopt/references/adopt_spec.md

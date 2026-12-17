@@ -185,23 +185,29 @@ grep -qF 'Installed .dsh/hooks.json (hook registration)' "${WORK_DIR}/dsh-reinst
 git_q -C "${DOWN}" add .dsh/hooks.json
 git_q -C "${DOWN}" commit -m dsh-reinstalled
 
-# 3. --prune-retired with Phase 1 retired *_core.sh paths (and no duplicate EXTRA_LOCAL noise).
+# 3. --prune-retired with Phase 1 retired *_core.sh AND Phase 7 retired *_zh / underscore refs (no duplicate EXTRA_LOCAL noise).
 rm -f "${DOWN}/.agents/scripts/obsolete_helper.sh"
 printf '# retired core\n' > "${DOWN}/.agents/scripts/commit_guard_core.sh"
 printf '# retired core\n' > "${DOWN}/.agents/scripts/memory_core.sh"
+printf '# retired zh ref\n' > "${DOWN}/.agents/skills/star-flow-status/references/status_spec_zh.md"
+printf '# retired underscore ref\n' > "${DOWN}/.agents/skills/star-flow-status/references/status_spec.md"
 git_q -C "${DOWN}" add -A
 git_q -C "${DOWN}" commit -m retired-core
 run_upd "${WORK_DIR}/ret-upd.log" --harnesses none || { cat "${WORK_DIR}/ret-upd.log" >&2; fail "update with retired core failed"; }
 grep -qF 'commit_guard_core.sh' "${WORK_DIR}/ret-upd.log" || fail "retired commit_guard_core.sh not reported"
+grep -qF 'status_spec_zh.md' "${WORK_DIR}/ret-upd.log" || fail "retired status_spec_zh.md not reported"
+grep -qF 'status_spec.md' "${WORK_DIR}/ret-upd.log" || fail "retired status_spec.md not reported"
 ! grep -qF 'extra/obsolete file(s)' "${WORK_DIR}/ret-upd.log" || \
-    { cat "${WORK_DIR}/ret-upd.log" >&2; fail "retired *_core.sh was double-reported in EXTRA_LOCAL"; }
+    { cat "${WORK_DIR}/ret-upd.log" >&2; fail "retired paths were double-reported in EXTRA_LOCAL"; }
 [[ -f "${DOWN}/.agents/scripts/commit_guard_core.sh" ]] || fail "ordinary update deleted retired path without --prune-retired"
 rc=0
 run_upd "${WORK_DIR}/ret-diff.log" --dry-run --prune-retired --harnesses none || rc=$?
 [[ "${rc}" -eq 2 ]] || fail "--dry-run --prune-retired exited ${rc}, expected 2"
 run_upd "${WORK_DIR}/ret-prune.log" --prune-retired --harnesses none || { cat "${WORK_DIR}/ret-prune.log" >&2; fail "--prune-retired failed"; }
-[[ ! -e "${DOWN}/.agents/scripts/commit_guard_core.sh" && ! -e "${DOWN}/.agents/scripts/memory_core.sh" ]] || \
-    fail "--prune-retired did not delete retired *_core.sh scripts"
+[[ ! -e "${DOWN}/.agents/scripts/commit_guard_core.sh" && ! -e "${DOWN}/.agents/scripts/memory_core.sh" && \
+   ! -e "${DOWN}/.agents/skills/star-flow-status/references/status_spec_zh.md" && \
+   ! -e "${DOWN}/.agents/skills/star-flow-status/references/status_spec.md" ]] || \
+    fail "--prune-retired did not delete retired Phase 1 / Phase 7 artifacts"
 git_q -C "${DOWN}" add -A
 git_q -C "${DOWN}" commit -m pruned-core
 
@@ -214,13 +220,13 @@ mkdir -p "${UP2}" "${SYM}"
 (cd "${UP}" && COPYFILE_DISABLE=1 tar -cf - .) | COPYFILE_DISABLE=1 tar -C "${SYM}" -xf -
 SHA1="$(git -C "${UP2}" rev-parse HEAD)"
 
-[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status_spec.md" ]] || fail "fixture missing .cursor symlink"
+[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status-spec.md" ]] || fail "fixture missing .cursor symlink"
 [[ -L "${SYM}/.agents/skills/star-flow-status/agents/openai.yaml" ]] || fail "fixture missing openai.yaml symlink"
 
 # Clean update on symlink clone: 0 git diff, symlinks preserved.
 (cd "${SYM}" && env -u STAR_HARNESSES STAR_REPOSITORY="file://${UP2}" "${BASH_BIN}" execs/update.sh) > "${WORK_DIR}/sym-clean.log" 2>&1 || \
     { cat "${WORK_DIR}/sym-clean.log" >&2; fail "clean symlink update failed"; }
-[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status_spec.md" ]] || fail "clean update broke .cursor symlink"
+[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status-spec.md" ]] || fail "clean update broke .cursor symlink"
 [[ -L "${SYM}/.agents/skills/star-flow-status/agents/openai.yaml" ]] || fail "clean update broke openai.yaml symlink"
 [[ -z "$(git -C "${SYM}" status --porcelain)" ]] || { git -C "${SYM}" status --porcelain >&2; fail "clean symlink update caused git churn"; }
 
@@ -235,12 +241,12 @@ rc=0
 (cd "${SYM}" && STAR_HARNESSES=" cursor " STAR_REPOSITORY="file://${UP2}" "${BASH_BIN}" execs/update.sh --diff) > "${WORK_DIR}/ws-env.log" 2>&1 || rc=$?
 [[ "${rc}" -eq 0 ]] || { cat "${WORK_DIR}/ws-env.log" >&2; fail "whitespace STAR_HARNESSES exited ${rc}"; }
 
-# Upstream commit v2 modifies AGENTS.md, .agents/skills/star-flow-status/references/status_spec.md,
+# Upstream commit v2 modifies AGENTS.md, .agents/skills/star-flow-status/references/status-spec.md,
 # AND .codex/skills/star-flow-status/agents/openai.yaml.
 printf '\n<!-- upstream v2 agents -->\n' >> "${UP2}/AGENTS.md"
-printf '\n<!-- upstream v2 ref -->\n' >> "${UP2}/.agents/skills/star-flow-status/references/status_spec.md"
+printf '\n<!-- upstream v2 ref -->\n' >> "${UP2}/.agents/skills/star-flow-status/references/status-spec.md"
 printf '# upstream v2 yaml\n' >> "${UP2}/.codex/skills/star-flow-status/agents/openai.yaml"
-git_q -C "${UP2}" add AGENTS.md .agents/skills/star-flow-status/references/status_spec.md .codex/skills/star-flow-status/agents/openai.yaml
+git_q -C "${UP2}" add AGENTS.md .agents/skills/star-flow-status/references/status-spec.md .codex/skills/star-flow-status/agents/openai.yaml
 git_q -C "${UP2}" commit -m 'upstream v2'
 SHA2="$(git -C "${UP2}" rev-parse HEAD)"
 SHA2_SHORT="${SHA2:0:10}"
@@ -248,9 +254,9 @@ SHA2_SHORT="${SHA2:0:10}"
 (cd "${SYM}" && env -u STAR_HARNESSES STAR_REPOSITORY="file://${UP2}" "${BASH_BIN}" execs/update.sh --ref "${SHA2_SHORT}") \
     > "${WORK_DIR}/sha2.log" 2>&1 || { cat "${WORK_DIR}/sha2.log" >&2; fail "--ref <short-sha2> update failed"; }
 grep -qF '<!-- upstream v2 agents -->' "${SYM}/AGENTS.md" || fail "--ref <sha2> did not pull v2 AGENTS.md"
-grep -qF '<!-- upstream v2 ref -->' "${SYM}/.cursor/skills/star-flow-status/references/status_spec.md" || fail "--ref <sha2> did not pull v2 ref through symlink"
+grep -qF '<!-- upstream v2 ref -->' "${SYM}/.cursor/skills/star-flow-status/references/status-spec.md" || fail "--ref <sha2> did not pull v2 ref through symlink"
 grep -qF '# upstream v2 yaml' "${SYM}/.codex/skills/star-flow-status/agents/openai.yaml" || fail "--ref <sha2> did not pull v2 openai.yaml"
-[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status_spec.md" ]] || fail "update broke .cursor symlink when target ref changed"
+[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status-spec.md" ]] || fail "update broke .cursor symlink when target ref changed"
 [[ -L "${SYM}/.agents/skills/star-flow-status/agents/openai.yaml" ]] || fail "update broke openai.yaml symlink when .codex manifest changed"
 git_q -C "${SYM}" add -A
 git_q -C "${SYM}" commit -m synced-v2
@@ -259,8 +265,8 @@ git_q -C "${SYM}" commit -m synced-v2
 (cd "${SYM}" && env -u STAR_HARNESSES STAR_REPOSITORY="file://${UP2}" "${BASH_BIN}" execs/update.sh "${SHA1}") \
     > "${WORK_DIR}/sha1.log" 2>&1 || { cat "${WORK_DIR}/sha1.log" >&2; fail "positional <sha1> rollback failed"; }
 ! grep -qF '<!-- upstream v2 agents -->' "${SYM}/AGENTS.md" || fail "<sha1> rollback did not restore v1 AGENTS.md"
-! grep -qF '<!-- upstream v2 ref -->' "${SYM}/.cursor/skills/star-flow-status/references/status_spec.md" || fail "<sha1> rollback did not restore v1 ref"
-[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status_spec.md" ]] || fail "rollback broke .cursor symlink"
+! grep -qF '<!-- upstream v2 ref -->' "${SYM}/.cursor/skills/star-flow-status/references/status-spec.md" || fail "<sha1> rollback did not restore v1 ref"
+[[ -L "${SYM}/.cursor/skills/star-flow-status/references/status-spec.md" ]] || fail "rollback broke .cursor symlink"
 [[ -L "${SYM}/.agents/skills/star-flow-status/agents/openai.yaml" ]] || fail "rollback broke openai.yaml symlink"
 
 # Single-pass self-update re-exec (STAR_UPDATE_REEXEC=1).

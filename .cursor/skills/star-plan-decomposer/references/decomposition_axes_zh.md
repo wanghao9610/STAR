@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-plan-decomposer/references/decomposition_axes_zh.md

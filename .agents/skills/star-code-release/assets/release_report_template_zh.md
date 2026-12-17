@@ -60,7 +60,7 @@
 
 ## 6. 发布前检查结果
 
-<!-- 取自 references/release_checklist_zh.md，阻断项在前，每条带 file:line 与修法。
+<!-- 取自 references/release-checklist.md，阻断项在前，每条带 file:line 与修法。
      某一族没有发现时给一行："无问题项"。 -->
 
 ### Secret 与机器本地路径

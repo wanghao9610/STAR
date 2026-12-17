@@ -34,11 +34,11 @@ description: >-
 
 Invocation: `star-expt-analyst [PLAN_NAME | RUN_DIR | aggregate [PLAN_NAME] | watch [PLAN_NAME | RUN_DIR]] [DESCRIPTION]`. Resolve `aggregate` and `watch` before loading the normal analysis workflow. A plan resolves through `exec_runs`; a run directory resolves back to its plan. With no settled target, list candidates and ask. `watch` is chat-only and authorizes no file write or successor action.
 
-**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
+**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections, English references, and localized templates this task needs.
 
 **Passing a tier model.** Before delegation, read conventions §6 (scope and independent context), §10.8 (tier selection), and the current harness entry in §13 (model and depth controls).
 
-**Source bindings.** Before reusing or finishing an analysis/results artifact, follow `.agents/skills/star-flow-status/references/source_state.md` (Chinese: `source_state_zh.md`). Record `analysis` against the leaf, relevant ancestors, EXEC_PLAN and actual raw evidence/configuration; record `results` against every included current analysis using `--report`. Check current input coverage with `--require`, including new runs/reports. A legacy or stale binding needs producer verification, not a date-based pass. A current engineering exemption in EXEC_LOG suppresses automatic missing-analysis work, never an explicit request to analyze; aggregate lists such runs separately without metrics. Watch remains chat-only. The helper writes only this skill's own report/table, after final content and provenance.
+**Source bindings.** Before reusing or finishing an analysis/results artifact, follow `.agents/skills/star-flow-status/references/source-state.md`. Record `analysis` against the leaf, relevant ancestors, EXEC_PLAN and actual raw evidence/configuration; record `results` against every included current analysis using `--report`. Check current input coverage with `--require`, including new runs/reports. A legacy or stale binding needs producer verification, not a date-based pass. A current engineering exemption in EXEC_LOG suppresses automatic missing-analysis work, never an explicit request to analyze; aggregate lists such runs separately without metrics. Watch remains chat-only. The helper writes only this skill's own report/table, after final content and provenance.
 
 ## Role
 
@@ -48,7 +48,7 @@ Read and interpret; do not execute steps, fix code, revise plans, or flip plan s
 
 ## Core Principles
 
-1. **Expectations are written down; every verdict cites one.** The review rules: the sub-plan's §5 done-criteria and §4 deliverables, the root's §4 metrics and §5 kill-criteria, and any baseline the plan states. Every scored row carries {the criterion as written, the number, its source, the verdict}. Where the plan states no expectation, the row reads **no stated expectation** — never invent a threshold, never retrofit one to the number you found. Rubric: `references/analysis_rubric.md`.
+1. **Expectations are written down; every verdict cites one.** The review rules: the sub-plan's §5 done-criteria and §4 deliverables, the root's §4 metrics and §5 kill-criteria, and any baseline the plan states. Every scored row carries {the criterion as written, the number, its source, the verdict}. Where the plan states no expectation, the row reads **no stated expectation** — never invent a threshold, never retrofit one to the number you found. Rubric: `references/analysis-rubric.md`.
 2. **Read wide, verify every number before it enters the report.** Collection may fan out to read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty), but the main agent re-opens the cited file at the cited line for every number and every blocker/major observation before the report keeps it; what does not hold up is downgraded or dropped. A number in a report gets quoted into a paper.
 3. **Disk is the evidence; EXEC_LOG is a claim to corroborate.** A step marked `done` is a claim until its artifact is on disk and matches what it says; a metric quoted in the log is a claim until traced back to the file that produced it. A claim without corroboration is an observation, not a fact (the reviser's discipline, applied to results).
 4. **Light parsing only; tools are evidence, never installed.** Read files, grep logs, run small parsing snippets through `.env`'s interpreter (conventions §3). pandas / matplotlib / tensorboard are used **only if already installed**; absent, the analysis narrows — text-only, no curves — and the report says so. Never install or upgrade anything (that is `star-env-builder`'s).
@@ -63,7 +63,7 @@ Read and interpret; do not execute steps, fix code, revise plans, or flip plan s
 
 1. Read `.env` and resolve `CODE_NAME`, `CONDA_HOME`, `PYTHON_HOME` (conventions §3).
 2. Interpret the argument, first match wins:
-   - `aggregate`, optionally followed by a plan name → **aggregate mode**: Step 8 only, over every run in the scope (`references/aggregate_spec.md`).
+   - `aggregate`, optionally followed by a plan name → **aggregate mode**: Step 8 only, over every run in the scope (`references/aggregate-spec.md`).
    - `watch`, optionally followed by a plan name or run path → **watch mode**: Step 9 only — a chat-only quick check of a possibly still-running run; no verdict, no report file.
    - A `wkdrs/<run>/` path → that run; back-resolve its plan via the run's `EXEC_LOG.md` frontmatter `source_plan`, or the plan whose `exec_runs` names it.
    - A plan name (slug / numeric prefix / filename against `metds/plans/*_plan.md`; a `metds/plans/` path counts) → that plan's current run (the last `exec_runs` entry); an earlier run of the same leaf is addressed by its `wkdrs/<run>/` path.
@@ -86,7 +86,7 @@ A missing §5 done-criterion does not block the analysis — the run cannot be s
 
 ### Step 2: Inventory & completion (dimensions A, B)
 
-Read and follow `references/analysis_rubric.md` at this step:
+Read and follow `references/analysis-rubric.md` at this step:
 
 - **A — inventory**: every §4 deliverable as `present` / `missing` / `unexpected`, with the light integrity checks (non-empty, parses, plausible size) and layout conformance (AGENTS.md §8).
 - **B — completion**: every EXEC_LOG step claiming `done` corroborated against the artifact it names; every "Awaiting user" STOP-line command classified `run by the user` (its output exists) or `still pending` (it does not).
@@ -95,7 +95,7 @@ A run whose STOP-line commands were never executed is **incomplete**, and its §
 
 ### Step 3: Log health & metrics (dimensions C, D)
 
-- **C — log health**: scan the run's logs for the fatal, numeric, and dynamics signals in the rubric. Big logs are grepped for patterns and read head-and-tail, never loaded whole (`references/analysis_rubric.md`, "Reading big logs").
+- **C — log health**: scan the run's logs for the fatal, numeric, and dynamics signals in the rubric. Big logs are grepped for patterns and read head-and-tail, never loaded whole (`references/analysis-rubric.md`, "Reading big logs").
 - **D — metrics**: for every metric the §5 criteria, the root §4, or a stated baseline names, extract the value from the most authoritative source available (results JSON/CSV > eval log summary > TB event file > last matching log line) and record that source. Score each criterion `met` / `not met` / `unmeasurable`.
 - **Figures (best-effort)**: if matplotlib is already installed in the `.env` env and the logs carry a per-step or per-epoch series worth seeing (loss, the §5 metric), render it to `wkdrs/<run>/analysis/<name>.png` and save its plot script beside it, so the figure is reproducible. Not installed, or no series → skip silently in chat, say in the report what was left out. Never install matplotlib to make a plot.
 - **Scale**: a small run (a handful of artifacts, no oversized log) is read in the main agent. For a large one — many log files, or logs too big to read whole — **dimension C** partitions by log file into read-only `Agent` subagents (`subagent_type: Explore`, `model:` the READ tier value read from `.env`, omitted when that key is empty), run in parallel, each given the rubric, the expectations digest, and its exact file list, returning the structured observation format. **Dimension D stays with the main agent**: its source-authority ladder ranks sources against one another, so a collector holding one file cannot apply it, and the metric sources are small enough that delegating saves nothing Step 4 does not spend again immediately. One exception: a metric whose only source is a line inside an oversized log on a collector's list — that collector returns the metric row with its `source:`, and Step 4 confirms it like any other. These read-only subagents never write, never read outside their list, never grade the run's verdict.
@@ -121,11 +121,11 @@ Lead with the verdict and include only what the reader acts on: the run verdict 
 
 ### Step 8: Aggregate (aggregate mode only)
 
-`aggregate [PLAN_NAME]` runs this step alone — compiling every run's verified numbers into the results table and closing with its own digest — and the procedure is in `references/aggregate_step.md`, read with `references/aggregate_spec.md` when that is the mode and not before. A full analysis reads neither.
+`aggregate [PLAN_NAME]` runs this step alone — compiling every run's verified numbers into the results table and closing with its own digest — and the procedure is in `references/aggregate-step.md`, read with `references/aggregate-spec.md` when that is the mode and not before. A full analysis reads neither.
 
 ### Step 9: Watch (watch mode only)
 
-`watch [PLAN_NAME | RUN_DIR]` runs this step alone — a chat-only liveness and dimension-C check over a run that may still be executing, no verdict and no report file — and the procedure is in `references/watch_step.md`, read when that is the mode and not before.
+`watch [PLAN_NAME | RUN_DIR]` runs this step alone — a chat-only liveness and dimension-C check over a run that may still be executing, no verdict and no report file — and the procedure is in `references/watch-step.md`, read when that is the mode and not before.
 
 ## State & File Rules
 
@@ -140,4 +140,4 @@ Lead with the verdict and include only what the reader acts on: the run verdict 
 ## Dialogue Discipline
 
 - Ask via AskUserQuestion only where the workflow calls for it (which run to analyze, an ambiguous match). If it is unavailable (headless / scripted), fall back to plain text and require an explicit answer. The skill writes nothing outside its own report, so there is no confirmation point — but never state or imply that you changed a plan, a status, or a log.
-- Reply in the language resolved under conventions §7.6; load `*_zh.md` resources when it is Chinese. The report follows the plan's frontmatter `language` (else the language resolved under conventions §7.6); keep technical terms — metric names, log keys, file paths — in English inside Chinese reports.
+- Reply in the language resolved under conventions §7.6; load `assets/*_zh.md` templates when it is Chinese. The report follows the plan's frontmatter `language` (else the language resolved under conventions §7.6); keep technical terms — metric names, log keys, file paths — in English inside Chinese reports.

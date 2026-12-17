@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# STAR pre-push hook — run upstream consistency and porting checks before a push
+# leaves this machine, matching .github/workflows/consistency.yml. Enable once
+# per clone with:
+#
+#   git config core.hooksPath .github/hooks
+#
+# Skip a single push with `git push --no-verify` or STAR_SKIP_CHECKS=1.
+set -uo pipefail
+
+[[ "${STAR_SKIP_CHECKS:-}" == 1 ]] && exit 0
+
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+check_all="${root}/.github/scripts/check_all.sh"
+check_port="${root}/.github/scripts/port.sh"
+check_cons="${root}/.github/scripts/check_consistency.sh"
+
+# A downstream project that deleted .github/ keeps its push.
+[[ -f "${check_cons}" ]] || exit 0
+
+ok=true
+if [[ -f "${check_all}" ]] && command -v node >/dev/null 2>&1; then
+    bash "${check_all}" --fast || ok=false
+else
+    if [[ -f "${check_port}" ]]; then
+        bash "${check_port}" --check || ok=false
+    fi
+    bash "${check_cons}" || ok=false
+fi
+
+if [[ "${ok}" != true ]]; then
+    printf '\n[STAR pre-push] Upstream checks failed; push declined.\n' >&2
+    printf '[STAR pre-push] Fix the failures above, or skip once with git push --no-verify or STAR_SKIP_CHECKS=1.\n' >&2
+    exit 1
+fi

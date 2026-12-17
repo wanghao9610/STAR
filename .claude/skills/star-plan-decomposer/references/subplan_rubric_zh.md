@@ -1,1 +1,0 @@
-../../../../.agents/skills/star-plan-decomposer/references/subplan_rubric_zh.md

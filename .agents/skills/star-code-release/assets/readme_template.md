@@ -1,6 +1,6 @@
 <!-- Compiled by star-code-release on <YYYY-MM-DD> · model_id: <model id, self-reported at write time; "unrecorded" if the runtime states none — docs/mds/star-workflow/research-workflow-conventions.md §8> · sources: <artifact>@<date>, … · report: wkdrs/release/RELEASE_<date>.md · Regenerate with star-code-release readme; hand edits to a section are detected and kept. -->
 
-<!-- Section kinds from references/readme_map.md: (M) always present, carrying a TODO when its
+<!-- Section kinds from references/readme-map.md: (M) always present, carrying a TODO when its
      source is absent; (O) dropped entirely when its source is absent — never padded.
      Delete every guidance comment from the compiled file; keep only the provenance line above. -->
 
@@ -73,7 +73,7 @@
 
 <!-- (M §6) From ${CODE_NAME}/requirements* and the newest wkdrs/env_*/ENV_REPORT.md: the python
      version, the backend, and the install order that was actually used. Every command here is
-     resolved before it is printed (readme_map.md rule 2) — this is the first command a stranger
+     resolved before it is printed (readme-map.md rule 2) — this is the first command a stranger
      runs, and the one they judge the repository by. -->
 
 ```bash

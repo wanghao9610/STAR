@@ -11,7 +11,7 @@ description: >-
 
 Invocation: `star-proj-adopt [survey | backfill] [DESCRIPTION]`. Resolve the phase first: no adoption record selects `survey`; an adoption record plus a decomposed tree selects `backfill`; an explicit phase wins. Re-running `survey` updates the record. Natural language may settle mappings, selected historical runs, or backfill rows within its stated scope.
 
-**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections and localized resources this task needs.
+**Shared conventions.** Follow `docs/mds/star-workflow/research-workflow-conventions.md` for scope, authority, `.env` controls (`STAR_LANG`, `INVOLVE`, `STAR_*_MODEL`), runtime, language and provenance. Its opening loading rule selects the sections, English references, and localized templates this task needs.
 
 **Passing a tier model.** Before delegation, read conventions §6 (scope and independent context), §10.8 (tier selection), and the current harness entry in §13 (model and depth controls).
 
@@ -24,7 +24,7 @@ You are the on-ramp, not the driver. You do not survey the code architecture (`s
 ## Core Principles
 
 1. **Never overwrite, never move, never rename.** Existing files keep their content, directories their location and name, and STAR uses the working environment already present. When a proposed write conflicts, honor any specific handling already authorized; otherwise show the content and ask because valuable existing work is at stake. `CODE_NAME` keeps the source directory's current name.
-2. **Reach large directories, do not relocate them.** Existing data and weights are wired in with symlinks at `datas/` and `inits/` so `DATA_DIR` / `INIT_DIR` resolve, while every absolute path in existing code and scripts keeps working. `wkdrs/` stays a real directory, because git refuses every path behind a symlink and the run records under it must stay stageable (conventions §1.6); prior output trees are reached from inside it, one `wkdrs/<run>/output` link per chosen run (`references/adopt_spec.md` §6). A directory already in the right place needs no link; a link is never created over a non-empty real directory.
+2. **Reach large directories, do not relocate them.** Existing data and weights are wired in with symlinks at `datas/` and `inits/` so `DATA_DIR` / `INIT_DIR` resolve, while every absolute path in existing code and scripts keeps working. `wkdrs/` stays a real directory, because git refuses every path behind a symlink and the run records under it must stay stageable (conventions §1.6); prior output trees are reached from inside it, one `wkdrs/<run>/output` link per chosen run (`references/adopt-spec.md` §6). A directory already in the right place needs no link; a link is never created over a non-empty real directory.
 3. **Evidence, not recall.** Every row of the work inventory cites its source — a path, a commit, a script, a log line. What the repository does not show is recorded as unknown and asked about, never inferred from the shape of a typical project.
 4. **Reconstruction is always labeled.** A record written after the fact is not an execution record. Every historical run recorded this way carries a header: reconstructed during adoption, on what date, from what evidence — so no later reader mistakes it for `star-plan-executor` output.
 5. **Adoption does not invent research strategy.** You can read what was built and run; not why, what claim it serves, or what would have killed it. The inventory stays descriptive; §4-style claims and kill-criteria are left for `star-plan-coach` to elicit from the user. A plan tree fabricated from a git log is worse than no plan tree.
@@ -33,7 +33,7 @@ You are the on-ramp, not the driver. You do not survey the code architecture (`s
 
 ## Workflow
 
-After resolving the phase, read `references/adopt_spec.md` for `survey` or `references/backfill.md` for `backfill`; do not load the other branch.
+After resolving the phase, read `references/adopt-spec.md` for `survey` or `references/backfill.md` for `backfill`; do not load the other branch.
 
 **Tier:** EXEC; `backfill` is PLAN. Where the tier notice of AGENTS.md §5 applies, make it the first line of the final reply, in plain words with no label in front. A mapping, historical-run selection, or backfill choice already settled by the request is not asked again.
 
@@ -43,7 +43,7 @@ After resolving the phase, read `references/adopt_spec.md` for `survey` or `refe
 
 Detect, without writing anything: candidate source directories (top-level importable packages, the one the entrypoints import), the runtime in use (`conda env list`, a `.venv`, `which python`, an env name in existing scripts), where data / weights / outputs live, the launch entrypoints and how they are invoked, the existing tests, and the git history shape (first commit, commit count, active paths). Present the mapping as one compact block, marking every low-confidence line.
 
-The survey may fan out **by area** — source, runtime, data, weights, outputs, entrypoints — one read-only `Task` subagent (`subagent_type: explore`) each, run in parallel, each briefed verbatim: "read-only — do not run the project's code, do not import its package, do not create or repair any environment; write nothing." Each returns findings, evidence paths, alternatives and unknowns — and **no confidence label**: in `adopt_spec.md` confidence decides what reaches Confirmation point 1, so the main agent assigns `certain` / `likely` / `unknown` itself. Confirming a `certain` line takes a command (`test -d`, an interpreter version check), not a re-read, so the repository's bulk never comes back. This is the expensive part of an unfamiliar repository; S4 below builds on what these areas gathered instead of walking their sources again.
+The survey may fan out **by area** — source, runtime, data, weights, outputs, entrypoints — one read-only `Task` subagent (`subagent_type: explore`) each, run in parallel, each briefed verbatim: "read-only — do not run the project's code, do not import its package, do not create or repair any environment; write nothing." Each returns findings, evidence paths, alternatives and unknowns — and **no confidence label**: in `adopt-spec.md` confidence decides what reaches Confirmation point 1, so the main agent assigns `certain` / `likely` / `unknown` itself. Confirming a `certain` line takes a command (`test -d`, an interpreter version check), not a re-read, so the repository's bulk never comes back. This is the expensive part of an unfamiliar repository; S4 below builds on what these areas gathered instead of walking their sources again.
 
 #### Step S2: Confirmation point 1 — confirm the mapping
 
@@ -54,13 +54,13 @@ Apply mapping choices already stated by the user. For any unresolved `CODE_NAME`
 In this order, each step reported as done or skipped-because-it-exists:
 
 1. `.env` — from `.env.example` when absent. Preserve existing values unless the user specifically authorized the shown conflicting-key change; otherwise ask only about those keys.
-2. Symlinks for `datas/` and `inits/` per Principle 2, and a real `wkdrs/` where none exists (`references/adopt_spec.md` §3). Skip and say so when a path is a non-empty real directory.
+2. Symlinks for `datas/` and `inits/` per Principle 2, and a real `wkdrs/` where none exists (`references/adopt-spec.md` §3). Skip and say so when a path is a non-empty real directory.
 3. `execs/` — `run.sh`, `update.sh`, and `configure.sh` only if missing. For each launch entrypoint, one `execs/scpts/<name>.sh` that **calls the project's existing command**, unchanged, through the exported paths. Never rewrite the project's own launcher.
 4. Verify: `bash execs/run.sh --list` lists the wrappers, and the resolved interpreter reports its version. Report what ran and what did not.
 
 #### Step S4: Build the work inventory
 
-From git log, the entrypoints, the output directories, and the README, assemble the inventory defined in `references/adopt_spec.md`: one row per identifiable unit of finished or in-flight work — what it is, its state (`built` / `run` / `concluded` / `abandoned`), and its evidence paths. This is the seed `star-plan-coach` reads; a description of the repository, not a plan (Principle 5). The S1 areas already walked git history, the entrypoints and the output directories: build from what they returned, opening only what none covered. The main agent merges and owns every judgment, including the rule that two commits plus an output directory describing one thing is one row.
+From git log, the entrypoints, the output directories, and the README, assemble the inventory defined in `references/adopt-spec.md`: one row per identifiable unit of finished or in-flight work — what it is, its state (`built` / `run` / `concluded` / `abandoned`), and its evidence paths. This is the seed `star-plan-coach` reads; a description of the repository, not a plan (Principle 5). The S1 areas already walked git history, the entrypoints and the output directories: build from what they returned, opening only what none covered. The main agent merges and owns every judgment, including the rule that two commits plus an output directory describing one thing is one row.
 
 #### Step S5: Confirmation point 2 — record the historical runs worth keeping
 

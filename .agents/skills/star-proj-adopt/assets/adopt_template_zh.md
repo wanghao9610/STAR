@@ -44,7 +44,7 @@ model_trail:                    # 只追加：每次写入会话一条，新的�
 
 ## 4. 工作清单
 
-<!-- 每一行是一个可辨认的已完成或进行中的工作单元，见 references/adopt_spec_zh.md §5。
+<!-- 每一行是一个可辨认的已完成或进行中的工作单元，见 references/adopt-spec.md §5。
      只作描述。`state`：built / run / concluded / abandoned。每一行都带证据。 -->
 
 | id | what | state | evidence | run_dir | metric（逐字引用） |

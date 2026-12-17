@@ -19,6 +19,7 @@ When the research is ready to be written up, [STAGE](https://github.com/wanghao9
 - [Contents](#contents)
 - [STAR · STAGE · STORY](#star-·-stage-·-story)
 - [What STAR provides](#what-star-provides)
+- [Requirements](#requirements)
 - [Project structure](#project-structure)
 - [Quick start](#quick-start)
   - [1. Start a project with STAR](#1-start-a-project-with-star)
@@ -29,7 +30,7 @@ When the research is ready to be written up, [STAGE](https://github.com/wanghao9
   - [5. Start the research workflow](#5-start-the-research-workflow)
 - [Research workflow](#research-workflow)
   - [Model selection](#model-selection)
-- [Per-harness setup (optional)](#per-harness-setup-optional)
+- [Agent harnesses](#agent-harnesses)
   - [Session hooks](#session-hooks)
   - [Pre-approve the status collector](#pre-approve-the-status-collector)
 - [Project memory](#project-memory)
@@ -62,7 +63,13 @@ The three projects cover successive scales of a researcher's work. Use any one i
 - **Evidence-bound natural prose** in replies, plans, literature notes, digests, method documents, and release README files: formulaic patterns are revised without changing facts, citations, numbers, uncertainty, or negative results.
 - **What is too big or too local to commit stays out of Git**: local data, weights, outputs, and environment settings are excluded from version control.
 
-See [Research workflow](#research-workflow) for the fifteen skills grouped by research stage — what each is responsible for, what it writes, and how to invoke it in your harness. The [Research Workflow Skills Guide](docs/mds/star-workflow/research-workflow-skills.md) adds a worked end-to-end example, the generated files, and troubleshooting. The [human-writing contract](docs/mds/star-workflow/research-workflow-conventions.md#human-writing-contract) defines the shared prose standard and its evidence-preservation boundary.
+See [Research workflow](#research-workflow) for the fifteen skills grouped by research stage — what each is responsible for, what it writes, and how to invoke it in your harness. The [Research Workflow Skills Guide](docs/mds/star-workflow/research-workflow-skills.md) gives a concise one-paragraph reference per skill alongside the pipeline map and invocation table. The [human-writing contract](docs/mds/star-workflow/research-workflow-conventions.md#human-writing-contract) defines the shared prose standard and its evidence-preservation boundary.
+
+## Requirements
+
+- **Core tools:** `git` (2.25+ for sparse updates), Bash 3.2+, and standard POSIX Unix utilities including `awk`, `tar`, and `curl` (for downloading the updater).
+- **Zero `jq` / Python runtime dependency:** session hooks, workflow helpers, and `execs/update.sh` run solely on the bundled Bash/awk core in `.agents/scripts/` (`json.awk`, `json.sh`, `shell_heredoc.sh`, `commit_guard.sh`, `bash_gate.sh`, `involve.sh`, `memory.sh`, `model_id.sh`). Experiment code still uses whichever Python venv or Conda environment you configure in `.env`.
+- **Optional per-feature tools:** `flock` (Linux) or `shlock` (macOS) for recoverable detached launches; `zstd` for DSH model-id recovery; `pnpm` on `PATH` when installing DSH's repo-local `/star` command package via `dsh plugin`. See [Agent harnesses](#agent-harnesses) for per-harness setup.
 
 ## Project structure
 
@@ -109,8 +116,8 @@ STAR/
 ├── .cursor/hooks/          # Hooks for Cursor: model-id provenance, project memory, commit guard
 ├── .devin/hooks/           # Hooks for Devin (provenance, memory, commit guard, involve/bash gates), listed in .devin/hooks.v1.json
 ├── .devin/config.json      # Turns off Devin's Claude, Codex, and Cursor compatibility imports
-├── .dsh/hooks/             # Session hooks for DSH, listed in .dsh/hooks.json (see Per-harness setup)
-├── .kimi-code/hooks/       # Session hooks for Kimi Code (see Per-harness setup)
+├── .dsh/hooks/             # Session hooks for DSH, listed in .dsh/hooks.json (see Agent harnesses)
+├── .kimi-code/hooks/       # Session hooks for Kimi Code (see Agent harnesses)
 ├── .pi/extensions/         # Pi extensions: STAR's session hooks, plus sub-agents, plan mode, questions
 ├── .qwen/hooks/            # Hooks for Qwen Code: model-id provenance, project memory, commit guard, involve gate
 ├── .star/memory/           # Project memory: what earlier sessions learned (local/ is git-ignored)
@@ -198,7 +205,7 @@ unchanged.
 
 ### 2. Configure the local runtime
 
-**Prerequisites.** STAR needs `git`, Bash 3.2 or newer, and standard Unix tools including `awk`; downloading the updater uses `curl`, and running it uses `git` and `tar`. Workflow tools and session hooks use the bundled Bash/awk JSON reader in `.agents/scripts/`, with no `jq` or Python dependency. Recoverable experiment launches also need `flock` (Linux) or `shlock` (macOS). DSH also needs `zstd` for model-id recovery (see [Per-harness setup (optional)](#per-harness-setup-optional)); installing its repo-local `/star` router through `dsh plugin` needs `pnpm` on `PATH`.
+See [Requirements](#requirements) for the minimal host tool prerequisites (`git`, Bash 3.2+, POSIX `awk` — no `jq` or Python required by STAR's own hooks and helpers).
 
 Copy the example environment file:
 
@@ -416,11 +423,23 @@ The fifteen skills map to the three `.env` model tiers in [conventions §10](doc
 
 When resources permit, using your strongest available model on `PLAN` and `EXEC` gives the most consistent results; see [`.env.example`](.env.example) for per-harness syntax and `@<depth>` examples.
 
-The [Research Workflow Skills Guide](docs/mds/star-workflow/research-workflow-skills.md) covers invocation details, a complete example, generated files, and troubleshooting; the rules every skill shares — git, the STOP line, the `.env` runtime, dates, delegation, and dialogue discipline — are in the [Research Workflow Skill Conventions](docs/mds/star-workflow/research-workflow-conventions.md).
+The [Research Workflow Skills Guide](docs/mds/star-workflow/research-workflow-skills.md) gives a concise pipeline overview and one-paragraph reference per skill; the rules every skill shares — git, the STOP line, the `.env` runtime, dates, delegation, and dialogue discipline — are in the [Research Workflow Skill Conventions](docs/mds/star-workflow/research-workflow-conventions.md).
 
-## Per-harness setup (optional)
+## Agent harnesses
 
-Neither is needed to get started. Do them when the harness you drive STAR with needs them.
+STAR ships native integrations for nine harnesses, all backed by the shared eight-script Bash/awk core in `.agents/scripts/` and the shared `/star` router in `.agents/commands/`. Neither optional step below is needed to get started; run them only when the harness you use requires one.
+
+| Harness (`STAR_HARNESSES`) | Skill root | Hook registration | Edit / bash gate (`INVOLVE=low`) | Extra setup |
+| --- | --- | --- | --- | --- |
+| Antigravity (`agy`) | `.agents/skills/` | `.agents/hooks.json` | `star_involve_gate.sh` | none (bundled) |
+| Claude Code (`claude`) | `.claude/skills/` | `.claude/settings.json` | `star_involve_gate.sh`, `star_bash_gate.sh` | none (bundled; `scan.sh` pre-approved) |
+| Codex (`codex`) | `.agents/skills/` + `.codex/skills/` | `.codex/hooks.json` | `star_involve_gate.sh` | approve `/hooks`; optional `$star` plugin |
+| Cursor (`cursor`) | `.cursor/skills/` | `.cursor/hooks.json` | — | none (bundled) |
+| Devin (`devin`) | `.agents/skills/` + `.devin/skills/` | `.devin/hooks.v1.json` | `star_involve_gate.sh`, `star_bash_gate.sh` | none (bundled; cross-tool imports off) |
+| DSH (`dsh`) | `.dsh/skills/` | `.dsh/hooks.json` (via bridge) | — (workspace-write sandbox) | `bash .dsh/hooks/install.sh` + optional `dsh plugin` |
+| Kimi Code (`kimi`) | `.kimi-code/skills/` | `~/.kimi-code/config.toml` | — | `bash .kimi-code/hooks/install.sh` + optional `/plugins install` |
+| Pi (`pi`) | `.pi/skills/` | `.pi/extensions/star-hooks/index.ts` | — (no permission prompts) | trust project (`/trust`) |
+| Qwen Code (`qwen`) | `.qwen/skills/` | `.qwen/settings.json` | `star_involve_gate.sh` | none (bundled; `scan.sh` pre-approved) |
 
 ### Session hooks
 
@@ -564,7 +583,7 @@ bash execs/configure.sh
 
 A missing interface, unavailable model, or stale named-agent configuration is reported without pretending the requested model ran. Reports record the delegate's actual model. Claude Code forks status and digest runs on the READ model through their own manifests; on other hosts those two run in the session like any skill you type.
 
-Files at matching paths are overwritten, new upstream files added, and any file that exists only locally in the updated directories, your own included, is kept. An update also keeps the files STAR stopped shipping since 2026-09-23: every `SKILL_zh.md`, `.agents/commands/star.zh-CN.md`, `.agents/commands/star-auto.zh-CN.md`, the four workflow specs folded into the conventions (`memory_spec.md`, `model_id_spec.md`, `harness-adapters.md`, `human-writing-guide.md`) with their `.zh-CN.md` twins, `research-workflow-conventions.zh-CN.md`, and `AGENTS.zh-CN.md`. `--diff` lists the ones under the updated directories as `extra`, the same as your own files and any file an earlier release dropped. Delete the ones that came from STAR by hand; the old specs no longer match the conventions. Likewise, `docs/mds/star-workflow/research-workflow-skills.md`, `research-workflow-skills.zh-CN.md`, and STAR's own images under `docs/srcs/` (`star-project-icon.png`, `star-research-workflow.png`, `star-research-workflow.svg`) are no longer synced downstream; existing copies in older projects are left untouched and can be deleted by hand. The update does not modify other directories, the current branch, Git remotes, or the staging area. Commit current work before updating, then review and commit the result with `git status` and `git diff`.
+Files at matching paths are overwritten, new upstream files added, and any file that exists only locally in the updated directories, your own included, is kept. Retired STAR artifacts — including the superseded `*_core.sh` hook libraries, removed `references/*_zh.md` files, renamed underscore `references/*.md` files, and earlier dropped specs (`memory_spec.md`, `model_id_spec.md`, `harness-adapters.md`, `human-writing-guide.md`, `research-workflow-conventions.zh-CN.md`, `AGENTS.zh-CN.md`) — are reported without deleting them; re-run with `bash execs/update.sh --prune-retired` to remove them cleanly. Likewise, `docs/mds/star-workflow/research-workflow-skills.md`, `research-workflow-skills.zh-CN.md`, and STAR's own images under `docs/srcs/` (`star-project-icon.png`, `star-research-workflow.png`, `star-research-workflow.svg`) are no longer synced downstream; existing copies in older projects are left untouched and can be deleted by hand. The update does not modify other directories, the current branch, Git remotes, or the staging area. Commit current work before updating, then review and commit the result with `git status` and `git diff`.
 
 ## Project conventions
 
@@ -596,13 +615,7 @@ Keep only the structure that remains useful—STAR should support the research, 
 
 ## Change log
 
-Highlights by date, newest first. `bash execs/update.sh` follows `main`.
-
-- **2026-12-16** — STAR expands from seven to nine harnesses with native support for Antigravity (`agy`) and Devin (`devin`). Antigravity ships hooks and `/star`/`/star-auto` wrappers under `.agy/` registered via `.agents/hooks.json` and `.agents/skills.json`, while Devin adds `.devin/` hooks, rules, named tier agents, and user-only wrappers for the seven `†` skills. Both harnesses are integrated across `execs/update.sh`, `execs/configure.sh`, and the consistency suite.
-- **2026-12-16** — Hooks and workflow helpers move to a bundled Bash/awk JSON and workflow engine (`.agents/scripts/`), removing Python and `jq` runtime dependencies. Deterministic state scripts (`review_state.sh`, `launch_state.sh`, `findings.sh`, `validate.sh`) enforce content-bound review gates, idempotent launch receipts, and finding resolution across all trees. Offline shell and Node regression suites (`check_workflow.sh`, `check_all.sh`) verify these invariants across Linux and macOS.
-- **2026-10-23** — Workflow steps reuse settled authorization, keep dependent actions with their owner and commit verified work units; pure engineering work can skip experimental design review and, with recorded evidence, analysis. Analysis, results, method documents and environment reports now bind to verified inputs, detecting same-day changes and changed runtimes. Shared helpers, regression checks and the English/Chinese guides follow these rules across all seven skill trees.
-
-For all earlier releases (`2026-10-06` back to `2026-07-15`), see [CHANGELOG.md](CHANGELOG.md).
+See [CHANGELOG.md](CHANGELOG.md) for full release history, newest first (`bash execs/update.sh` follows `main`).
 
 ## Citation
 
