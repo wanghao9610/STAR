@@ -17,4 +17,6 @@ A dispatched run's brief is self-contained: tell it to read the selected skill's
 
 For "Waiting on a launched command", use Antigravity's native background execution instead of shell `&` backgrounding and `sleep` polling: run the prepared `launch_state.sh` wrapper command directly in `run_command` with `WaitMsBeforeAsync: 500` (keeping `bash execs/run.sh <run>` visible to `star_commit_guard.sh`), then end the turn so Antigravity's completion notification wakes the run when the command exits.
 
+In an active `/swarm` or `/teamwork` session (or when coordinating multiple ready disjoint leaves), follow conventions §6 and §13 (Antigravity): pin worker models from `swarm(action="models", all=true)` against `STAR_*_MODEL` where available (switching via `swarm(action="model")` on quota limits), keep durable experiment leaves on §11 sibling worktrees with `workspace: "inherit"` (landing any ephemeral `share`/`branch` code workspace before `kill`), and use on-demand inline `run_workflow(Script=...)` only when schema-enforced fan-out, per-host rate limiting, or physically isolated blind review is needed.
+
 If `.agents/commands/star-auto.md` is missing, report that the project does not contain the STAR auto procedure instead of guessing from this wrapper.

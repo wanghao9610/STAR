@@ -207,6 +207,101 @@ test("star_json_models and star_json_invocations reverse-scan files identically 
         assert.deepEqual(JSON.parse(devinCtx.stdout), {
             hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: "hello devin" },
         });
+
+        // 8. /swarm, /teamwork, and single-wrapper invocations across agy, claude, codex, and qwen
+        //    in reverse, forward (STAR_JSON_REV=none), and piped modes (exercising grep -F prefilters).
+        const runInvAllModes = (mode, lines) => {
+            const fp = join(dir, `inv-${mode}-${Math.random().toString(36).slice(2)}.jsonl`);
+            writeFileSync(fp, lines.join("\n") + "\n");
+            const revRes = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; star_json_invocations "$2" < "$3"', "_", helper, mode, fp], { encoding: "utf8" });
+            const fwdRes = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; STAR_JSON_REV=none star_json_invocations "$2" < "$3"', "_", helper, mode, fp], { encoding: "utf8" });
+            const pipeRes = spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; cat "$3" | star_json_invocations "$2"', "_", helper, mode, fp], { encoding: "utf8" });
+            for (const r of [revRes, fwdRes, pipeRes]) {
+                assert.equal(r.status, 0, `${mode}: ${r.stderr}`);
+            }
+            assert.equal(fwdRes.stdout, revRes.stdout, `${mode} forward mismatch`);
+            assert.equal(pipeRes.stdout, revRes.stdout, `${mode} pipe mismatch`);
+            return revRes.stdout;
+        };
+
+        // agy: standalone /swarm, /teamwork, wrapped /swarm /star-auto, /goal /star-auto, reset, and prose/lookalikes ignored.
+        assert.equal(runInvAllModes("agy", [
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/swarm run ablation involve=low\\n</USER_REQUEST>"}',
+        ]), "T\trun ablation involve=low\n");
+        assert.equal(runInvAllModes("agy", [
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/teamwork review diffs involve=low\\n</USER_REQUEST>"}',
+        ]), "T\treview diffs involve=low\n");
+        assert.equal(runInvAllModes("agy", [
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/swarm /star-auto finish leaf 01 involve=low\\n</USER_REQUEST>"}',
+        ]), "T\tfinish leaf 01 involve=low\n");
+        assert.equal(runInvAllModes("agy", [
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/goal /star-auto finish leaf 02 involve=low\\n</USER_REQUEST>"}',
+        ]), "T\tfinish leaf 02 involve=low\n");
+        assert.equal(runInvAllModes("agy", [
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/swarm run ablation involve=low\\n</USER_REQUEST>"}',
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/swarm fresh task\\n</USER_REQUEST>"}',
+        ]), "T\tfresh task\n");
+        assert.equal(runInvAllModes("agy", [
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\nplease use swarm involve=low\\n</USER_REQUEST>"}',
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/swarming goal involve=low\\n</USER_REQUEST>"}',
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/teamwork2 goal involve=low\\n</USER_REQUEST>"}',
+            '{"type":"USER_INPUT","content":"<USER_REQUEST>\\n/a /b /star-auto goal involve=low\\n</USER_REQUEST>"}',
+        ]), "");
+
+        // codex: standalone /swarm, /teamwork, wrapped /swarm $star-auto, /goal /star-auto, reset, prose ignored.
+        assert.equal(runInvAllModes("codex", [
+            '{"type":"event_msg","payload":{"type":"user_message","message":"/swarm run leaf 01 involve=low"}}',
+        ]), "T\trun leaf 01 involve=low\n");
+        assert.equal(runInvAllModes("codex", [
+            '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"/teamwork audit tests involve=low"}]}}',
+        ]), "T\taudit tests involve=low\n");
+        assert.equal(runInvAllModes("codex", [
+            '{"type":"event_msg","payload":{"type":"user_message","message":"/swarm $star-auto finish leaf 01 involve=low"}}',
+        ]), "T\tfinish leaf 01 involve=low\n");
+        assert.equal(runInvAllModes("codex", [
+            '{"type":"event_msg","payload":{"type":"user_message","message":"/swarm run leaf 01 involve=low"}}',
+            '{"type":"event_msg","payload":{"type":"user_message","message":"/teamwork"}}',
+        ]), "T\t\n");
+        assert.equal(runInvAllModes("codex", [
+            '{"type":"event_msg","payload":{"type":"user_message","message":"please use /swarm involve=low"}}',
+        ]), "");
+
+        // qwen: plain text + XML <command-name> for /swarm, /teamwork, wrapped /goal /star-auto, reset.
+        assert.equal(runInvAllModes("qwen", [
+            '{"type":"user","message":{"parts":[{"text":"/swarm run leaf 01 involve=low"}]}}',
+        ]), "T\trun leaf 01 involve=low\n");
+        assert.equal(runInvAllModes("qwen", [
+            '{"type":"user","message":{"parts":[{"text":"<command-name>/teamwork</command-name><command-args>audit involve=low</command-args>"}]}}',
+        ]), "T\taudit involve=low\n");
+        assert.equal(runInvAllModes("qwen", [
+            '{"type":"user","message":{"parts":[{"text":"/goal /star-auto plan 02 involve=low"}]}}',
+        ]), "T\tplan 02 involve=low\n");
+        assert.equal(runInvAllModes("qwen", [
+            '{"type":"user","message":{"parts":[{"text":"/teamwork audit involve=low"}]}}',
+            '{"type":"user","message":{"parts":[{"text":"/swarm next task"}]}}',
+        ]), "T\tnext task\n");
+        assert.equal(runInvAllModes("qwen", [
+            '{"type":"user","message":{"parts":[{"text":"please use teamwork involve=low"}]}}',
+        ]), "");
+
+        // claude: XML <command-name> for /swarm, /teamwork, wrapped /goal /star-auto and /swarm /star-auto, reset, prose ignored.
+        assert.equal(runInvAllModes("claude", [
+            '{"type":"user","message":{"content":"<command-name>/swarm</command-name><command-args>run leaf 01 involve=low</command-args>"}}',
+        ]), "T\trun leaf 01 involve=low\n");
+        assert.equal(runInvAllModes("claude", [
+            '{"type":"user","message":{"content":"<command-name>/teamwork</command-name><command-args>audit involve=low</command-args>"}}',
+        ]), "T\taudit involve=low\n");
+        assert.equal(runInvAllModes("claude", [
+            '{"type":"user","message":{"content":"<command-name>/goal</command-name><command-args>/star-auto finish 01 involve=low</command-args>"}}',
+        ]), "T\t/star-auto finish 01 involve=low\n");
+        assert.equal(runInvAllModes("claude", [
+            '{"type":"user","message":{"content":"<command-name>/swarm</command-name><command-args>/star-auto finish 01 involve=low</command-args>"}}',
+            '{"type":"user","message":{"content":"<command-name>/swarm</command-name><command-args>new task</command-args>"}}',
+        ]), "T\tnew task\n");
+        assert.equal(runInvAllModes("claude", [
+            '{"type":"user","message":{"content":"please use /swarm involve=low"}}',
+            '{"type":"user","message":{"content":"<command-name>/swarming</command-name><command-args>involve=low</command-args>"}}',
+        ]), "");
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

@@ -60,9 +60,11 @@ STAR 提供十五个彼此衔接的研究工作流 skill（本文件为 `researc
 
 七个 skill——`star-proj-adopt`、`star-idea-storm`、`star-plan-coach`、`star-code-architect`、`star-plan-decomposer`、`star-plan-reviser`、`star-code-release`——是 slash-only（规约 §10 标 `†`）：只有被显式点名（或在用户键入的 `star-auto` 下）才运行，agent 绝不主动发起，因为每一个都对应研究者的关键决策。具名宿主清单带有 `disable-model-invocation: true`；Codex 在 `.codex/skills/` 中设置 `allow_implicit_invocation: false` 并软链进 `.agents/skills/`；Devin 在 `.devin/skills/` 用 `triggers: [user]` 包装覆盖每个 `†` skill；Antigravity 在 `.agy/skills/` 守住 `/star` 与 `/star-auto`，七个 `†` skill 按规约 §10.1 约束。每次运行以简洁结果和单行 `Next action:` 给出下一步准确命令；只读或纯报告请求不启动写入后继（规约 §10.6）。
 
-名册之外，`star-auto <目标> [stop=<停止线>] [involve=<level>]` 跨十五个 skill 自主推进写明的目标（规约 §10.7）。它先跑 `star-flow-status`，在宿主支持按次选模时按各步档位模型派发（规约 §10.8），借 `wkdrs/<run>/.await` 事件驱动等待后台重任务，并在 `stop=` 边界、缺失授权、强制研究者决策或未解决失败处停下。在 `involve=low`（`.env` 未设置时 `star-auto` 的默认档）下，其授权覆盖执行链路的例行提交、不删代码的机械审查修复、干净的已审 squash 合并与受守卫空 worktree 清理，绝不隐含 `git push`、历史改写或任意删除。
+名册之外，`star-auto <目标> [stop=<停止线>] [involve=<level>]` 跨十五个 skill 自主推进写明的目标（规约 §10.7）。它先跑 `star-flow-status`，在宿主支持按次选模时按各步档位模型派发（规约 §10.8），在协同多 Agent 会话或具备并行派发能力的宿主上按规约 §6 与 §11 并行推进多个已就绪且文件不重叠的叶子，借 `wkdrs/<run>/.await` 事件驱动等待后台重任务，并在 `stop=` 边界、缺失授权、强制研究者决策或未解决失败处停下。在 `involve=low`（`.env` 未设置时 `star-auto` 的默认档）下，其授权覆盖执行链路的例行提交、不删代码的机械审查修复、干净的已审 squash 合并与受守卫空 worktree 清理，绝不隐含 `git push`、历史改写或任意删除。
 
 每个 skill 共用参数形状 `<skill> [TARGET] [DESCRIPTION] [involve=<level>]`（规约 §7.12）。控制 token（`involve=`、`tier=`）最先剥离；`TARGET` 按前缀、slug 或文件名对照 `metds/plans/*_plan.md` 解析（规约 §5）；其余自由文本承载意图、约束与明确操作授权，绝不绕过强制确认点或 STOP 红线授权。`.env` 中的 `STAR_PLAN_MODEL`、`STAR_EXEC_MODEL`、`STAR_READ_MODEL` 把各 skill 的 `**Tier:**` 行映射到 PLAN、EXEC 或 READ 模型及可选 `@<depth>`（规约 §10.8、§13）；直接调用的 skill 留在当前会话模型上，对应档位已配置时在回复首行说明该档位模型。
+
+原生协同多 Agent 会话无需新增斜杠命令：`AGENTS.md` §5 与规约 §6 保持团队拓扑、角色分工、临时 helper 与成员协商完全自由，同时守住单写者共享状态（`metds/plans/*`、基分支合并、汇总表、`reference.bib`、`.star/memory/`）、双轨工作区（持久实验叶子用 §11 同级 worktree；纯代码试错可用临时隔离工作区并在清理前合回验证）、独立上下文盲审、不扩大 `†` 与 STOP 红线权限以及 2–3 轮无收敛熔断。规约 §13 按宿主能力分级适配 Antigravity（`/swarm`、`/teamwork`、按需内联 `run_workflow`、`/swarm` 具体模型绑定）、Claude Code（Agent Teams）、Codex（多 Agent `spawn_agent`）、Kimi Code（`AgentSwarm`）、Pi（`star_subagent` `tasks[]`/`chain[]`）及单层子 Agent 宿主（Cursor、Devin、DSH、Qwen Code），`involve=` 钩子解析同步覆盖 `/swarm`、`/teamwork` 与单前置斜杠包装。
 
 ## 各个 skill
 

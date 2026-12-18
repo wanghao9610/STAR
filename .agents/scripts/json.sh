@@ -140,15 +140,15 @@ star_json_models() {
           LC_ALL=C grep -F '"model"' 2>/dev/null | star_json_awk "$prog" 0 "${1:-}" "${2:-}" )
     fi
 }
-# Extract STAR command invocations from a harness transcript JSONL.
+# Extract STAR (and /swarm, /teamwork) command invocations from a harness transcript JSONL.
 # $1 = mode: claude (default/empty), agy, codex, or qwen.
 # $2 = skip_first: "1" when reading from a mid-file tail chunk (drops NR==1).
 # Output (chronological, oldest first, starting from the latest typed command):
-# - claude: `T<tab><args>` for the latest typed STAR command (if any), followed
+# - claude: `T<tab><args>` for the latest typed matching command (if any), followed
 #   by `S<tab><args>` for each subsequent Skill call dispatching a star skill
 #   with a whitespace-bounded involve=(low|medium|high) token.
 # - agy / codex / qwen: at most one line, `T<tab><args>` for the latest
-#   matching typed STAR command (empty args for a bare command).
+#   matching typed command (empty args for a bare command).
 star_json_invocations() {
     local rev=0 mode="${1:-claude}" skip_first="${2:-0}" prog
     [ -n "${mode}" ] || mode="claude"
@@ -173,6 +173,9 @@ star_json_invocations() {
         sub(/ $/, "", s)
         return s
     }
+    function has_cmd_kw(s) {
+        return index(s, "star") > 0 || index(s, "swarm") > 0 || index(s, "teamwork") > 0
+    }
     function record_t(args) {
         has_t=1; t_args=norm_ws(args)
         if(!rev) ns=0
@@ -188,7 +191,7 @@ star_json_invocations() {
                 if(end) text=substr(text, 1, end-1)
             }
             sub(/^[[:space:]]+/, "", text); sub(/[[:space:]]+$/, "", text)
-            if(match(text, /^(\/[a-z0-9_-]+[[:space:]]+)?\/star(-[a-z0-9-]+)?([[:space:]]+|$)/)) {
+            if(match(text, /^(\/[a-z0-9_-]+[[:space:]]+)?\/(star(-[a-z0-9-]+)?|swarm|teamwork)([[:space:]]+|$)/)) {
                 return record_t(substr(text, RSTART+RLENGTH))
             }
             return 0
@@ -211,7 +214,7 @@ star_json_invocations() {
                 else text=join_text(get(r,"content"))
             } else return 0
             sub(/^[[:space:]]+/, "", text); sub(/[[:space:]]+$/, "", text)
-            if(match(text, /^(\/[a-z0-9_-]+[[:space:]]+)?[$\/]star(-[a-z0-9-]+)?([[:space:]]+|$)/)) {
+            if(match(text, /^(\/[a-z0-9_-]+[[:space:]]+)?[$\/](star(-[a-z0-9-]+)?|swarm|teamwork)([[:space:]]+|$)/)) {
                 return record_t(substr(text, RSTART+RLENGTH))
             }
             return 0
@@ -229,8 +232,8 @@ star_json_invocations() {
             if(text ~ /^<command-(name|message)>/) {
                 name=""; if(match(text,/<command-name>[^<]*<\/command-name>/)) { name=norm_ws(substr(text,RSTART+14,RLENGTH-29)) }
                 args=""; if(match(text,/<command-args>/)) { rest=substr(text,RSTART+RLENGTH); end=index(rest,"</command-args>"); if(end) args=substr(rest,1,end-1) }
-                if(name ~ /^\/?star(-[a-z0-9-]+)?$/ || args ~ /^[[:space:]]*\/star(-[a-z0-9-]+)?([[:space:]]|$)/) return record_t(args)
-            } else if(match(text, /^(\/[a-z0-9_-]+[[:space:]]+)?\/star(-[a-z0-9-]+)?([[:space:]]+|$)/)) {
+                if(name ~ /^\/?(star(-[a-z0-9-]+)?|swarm|teamwork)$/ || args ~ /^[[:space:]]*\/(star(-[a-z0-9-]+)?|swarm|teamwork)([[:space:]]|$)/) return record_t(args)
+            } else if(match(text, /^(\/[a-z0-9_-]+[[:space:]]+)?\/(star(-[a-z0-9-]+)?|swarm|teamwork)([[:space:]]+|$)/)) {
                 return record_t(substr(text, RSTART+RLENGTH))
             } else if(match(text, /^Read `\.agents\/commands\/star(-auto)?\.md`[^\[\n]*\[/)) {
                 rest=substr(text, RSTART+RLENGTH)
@@ -248,7 +251,7 @@ star_json_invocations() {
             if(text !~ /^[[:space:]]*<command-(name|message)>/) return 0
             name=""; if(match(text,/<command-name>[^<]*<\/command-name>/)) { name=norm_ws(substr(text,RSTART+14,RLENGTH-29)) }
             args=""; if(match(text,/<command-args>/)) { rest=substr(text,RSTART+RLENGTH); end=index(rest,"</command-args>"); if(end) args=substr(rest,1,end-1) }
-            if(name ~ /^\/?star(-[a-z0-9-]+)?$/ || args ~ /^[[:space:]]*\/star(-[a-z0-9-]+)?([[:space:]]|$)/) return record_t(args)
+            if(name ~ /^\/?(star(-[a-z0-9-]+)?|swarm|teamwork)$/ || args ~ /^[[:space:]]*\/(star(-[a-z0-9-]+)?|swarm|teamwork)([[:space:]]|$)/) return record_t(args)
             return 0
         } else if(field(r,"type")=="assistant" && type(c)=="array") {
             if(rev) {
@@ -294,9 +297,9 @@ star_json_invocations() {
     }
     skip_first && NR == 1 { next }
     mode=="claude" && index($0, "<command-") == 0 && index($0, "\"Skill\"") == 0 { next }
-    mode=="agy" && (index($0, "\"USER_INPUT\"") == 0 || index($0, "star") == 0) { next }
-    mode=="codex" && (index($0, "star") == 0 || (index($0, "\"event_msg\"") == 0 && index($0, "\"response_item\"") == 0 && index($0, "\"user\"") == 0)) { next }
-    mode=="qwen" && (index($0, "\"user\"") == 0 || index($0, "star") == 0) { next }
+    mode=="agy" && (index($0, "\"USER_INPUT\"") == 0 || !has_cmd_kw($0)) { next }
+    mode=="codex" && (!has_cmd_kw($0) || (index($0, "\"event_msg\"") == 0 && index($0, "\"response_item\"") == 0 && index($0, "\"user\"") == 0)) { next }
+    mode=="qwen" && (index($0, "\"user\"") == 0 || !has_cmd_kw($0)) { next }
     { handle_line($0) }
     END {
         if(has_t) print "T\t" t_args
@@ -314,13 +317,13 @@ star_json_invocations() {
           star_json_awk "$prog" 0 "$mode" 1 )
     elif [ "$mode" = "agy" ]; then
         ( set +o pipefail 2>/dev/null || true
-          LC_ALL=C grep -F '"USER_INPUT"' 2>/dev/null | LC_ALL=C grep -F 'star' 2>/dev/null | star_json_awk "$prog" 0 "$mode" 0 )
+          LC_ALL=C grep -F '"USER_INPUT"' 2>/dev/null | LC_ALL=C grep -F -e 'star' -e 'swarm' -e 'teamwork' 2>/dev/null | star_json_awk "$prog" 0 "$mode" 0 )
     elif [ "$mode" = "codex" ]; then
         ( set +o pipefail 2>/dev/null || true
-          LC_ALL=C grep -F 'star' 2>/dev/null | star_json_awk "$prog" 0 "$mode" 0 )
+          LC_ALL=C grep -F -e 'star' -e 'swarm' -e 'teamwork' 2>/dev/null | star_json_awk "$prog" 0 "$mode" 0 )
     elif [ "$mode" = "qwen" ]; then
         ( set +o pipefail 2>/dev/null || true
-          LC_ALL=C grep -F '"user"' 2>/dev/null | LC_ALL=C grep -F 'star' 2>/dev/null | star_json_awk "$prog" 0 "$mode" 0 )
+          LC_ALL=C grep -F '"user"' 2>/dev/null | LC_ALL=C grep -F -e 'star' -e 'swarm' -e 'teamwork' 2>/dev/null | star_json_awk "$prog" 0 "$mode" 0 )
     else
         ( set +o pipefail 2>/dev/null || true
           LC_ALL=C grep -F -e '<command-' -e '"Skill"' 2>/dev/null | star_json_awk "$prog" 0 "$mode" 0 )

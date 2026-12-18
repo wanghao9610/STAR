@@ -18,4 +18,6 @@ For every run this command starts, resolve its tier and any mode exception under
 
 With an empty value, no selectable pool, no `model` field, a forced pool choice, an unavailable alias, or a rejected dispatch that has not started work, retain the original route: start an unmarked skill with the Skill tool and follow the Kimi-owned copy from the current project's available skills; for a skill marked †, dispatch the subagent the shared file requires. When a non-empty key cannot route, state one reason and do not edit the user's Kimi configuration.
 
+In an active `AgentSwarm` session or across multiple ready disjoint leaves, coordinate concurrent workers under conventions §6, §11, and §13 (Kimi Code), passing configured secondary-model pool aliases when available, keeping blind reviews isolated from implementation chatter, and keeping shared plans and merges single-writer under the coordinator.
+
 If `.agents/commands/star-auto.md` is missing, report that the project does not contain the STAR auto procedure instead of guessing from the plugin package.

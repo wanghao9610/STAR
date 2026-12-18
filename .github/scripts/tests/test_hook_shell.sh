@@ -1059,6 +1059,117 @@ case_ 'Qwen edit gate resolves per-invocation involve=low from transcript_path'
 payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); put(r,"transcript_path",string(a(2))); print json(r)' "$project/src/example.sh" "$project/qwen-involve.jsonl")
 run 0 "$payload" "$hook"
 assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"allow\"")))) exit 1'
+# /swarm, /teamwork, and single-wrapper involve= parsing across agy, claude, codex, qwen, and devin:
+# honors involve=low, resets to .env when omitted, respects stop=, ignores prose/lookalikes, and keeps protected paths blocked.
+write .env 'INVOLVE=medium'
+hook_path agy star_involve_gate
+for prompt in '/swarm finish leaf 01 involve=low' '/teamwork audit tests involve=low' \
+    '/swarm /star-auto finish leaf 01 involve=low' '/goal /star-auto finish leaf 01 involve=low' \
+    '/goal /swarm finish leaf 01 involve=low'; do
+    write agy-multi.jsonl "$(star_json_new 'r=object(); put(r,"type",string("USER_INPUT")); put(r,"content",string("<USER_REQUEST>\n" a(1) "\n</USER_REQUEST>")); print json(r)' "$prompt")"
+    case_ "Antigravity involve gate honors multi-agent/wrapper prompt: $prompt"
+    payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"Path",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); put(r,"transcriptPath",string(a(2))); print json(r)' "$project/src/example.sh" "$project/agy-multi.jsonl")
+    run 0 "$payload" "$hook"
+    assert_json 'if(!(equal(at(r,".decision"),parse("\"auto_approve\"")))) exit 1'
+done
+case_ 'Antigravity involve gate still blocks .env under /swarm ... involve=low'
+write agy-multi.jsonl '{"type":"USER_INPUT","content":"<USER_REQUEST>\n/swarm finish leaf 01 involve=low\n</USER_REQUEST>"}'
+payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"Path",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); put(r,"transcriptPath",string(a(2))); print json(r)' "$project/.env" "$project/agy-multi.jsonl")
+run 0 "$payload" "$hook"
+assert_equal ''
+case_ 'Antigravity involve gate resets to .env after /swarm without involve='
+write agy-multi-reset.jsonl '{"type":"USER_INPUT","content":"<USER_REQUEST>\n/swarm finish leaf 01 involve=low\n</USER_REQUEST>"}
+{"type":"USER_INPUT","content":"<USER_REQUEST>\n/swarm new task without token\n</USER_REQUEST>"}'
+payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"Path",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); put(r,"transcriptPath",string(a(2))); print json(r)' "$project/src/example.sh" "$project/agy-multi-reset.jsonl")
+run 0 "$payload" "$hook"
+assert_equal ''
+for ignored_prompt in 'please use swarm involve=low' 'let us run /teamwork involve=low' \
+    '/swarming goal involve=low' '/teamwork2 goal involve=low' \
+    '/swarm finish 01 stop=never run involve=low jobs'; do
+    write agy-multi-ign.jsonl "$(star_json_new 'r=object(); put(r,"type",string("USER_INPUT")); put(r,"content",string("<USER_REQUEST>\n" a(1) "\n</USER_REQUEST>")); print json(r)' "$ignored_prompt")"
+    case_ "Antigravity involve gate ignores non-command or stop-embedded prompt: $ignored_prompt"
+    payload=$(star_json_new 'r=object(); tc=object(); args=object(); put(args,"Path",string(a(1))); put(tc,"args",args); put(r,"toolCall",tc); put(r,"transcriptPath",string(a(2))); print json(r)' "$project/src/example.sh" "$project/agy-multi-ign.jsonl")
+    run 0 "$payload" "$hook"
+    assert_equal ''
+done
+# Claude /swarm, /teamwork, and wrapped /goal /star-auto via star_involve_level.sh
+write claude-swarm.jsonl '{"type":"user","message":{"content":"<command-name>/swarm</command-name><command-args>run 01 involve=low</command-args>"}}'
+case_ 'Claude involve level resolves standalone /swarm involve=low'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$project/claude-swarm.jsonl")" "$project"
+assert_equal low
+write claude-teamwork.jsonl '{"type":"user","message":{"content":"<command-name>/teamwork</command-name><command-args>audit involve=low</command-args>"}}'
+case_ 'Claude involve level resolves standalone /teamwork involve=low'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$project/claude-teamwork.jsonl")" "$project"
+assert_equal low
+write claude-wrapped.jsonl '{"type":"user","message":{"content":"<command-name>/goal</command-name><command-args>/star-auto run 01 involve=low</command-args>"}}'
+case_ 'Claude involve level resolves single-wrapper /goal /star-auto involve=low'
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$project/claude-wrapped.jsonl")" "$project"
+assert_equal low
+write claude-swarm-reset.jsonl '{"type":"user","message":{"content":"<command-name>/swarm</command-name><command-args>/star-auto run 01 involve=low</command-args>"}}
+{"type":"user","message":{"content":"<command-name>/swarm</command-name><command-args>new task</command-args>"}}'
+case_ 'Claude involve level resets to .env after /swarm without involve='
+run 0 '' "$sandbox/level.sh" "$level_helper" "$(star_json_object transcript_path "$project/claude-swarm-reset.jsonl")" "$project"
+assert_equal medium
+# Codex and Qwen /swarm and /teamwork edit gates + protected .env
+write codex-swarm.jsonl '{"type":"event_msg","payload":{"type":"user_message","message":"/swarm /star-auto plan 01 involve=low"}}'
+hook_path codex star_involve_gate
+case_ 'Codex edit gate honors /swarm /star-auto involve=low'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); put(r,"transcript_path",string(a(2))); print json(r)' '*** Begin Patch
+*** Update File: src/example.sh
+@@
+-old
++new
+*** End Patch' "$project/codex-swarm.jsonl")
+run 0 "$payload" "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.decision.behavior"),parse("\"allow\"")))) exit 1'
+case_ 'Codex edit gate still blocks .env under /swarm /star-auto involve=low'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"command",string(a(1))); put(r,"tool_input",x); put(r,"transcript_path",string(a(2))); print json(r)' '*** Begin Patch
+*** Update File: .env
+@@
+-old
++new
+*** End Patch' "$project/codex-swarm.jsonl")
+run 0 "$payload" "$hook"
+assert_equal ''
+write qwen-swarm.jsonl '{"type":"user","message":{"parts":[{"text":"/teamwork review 01 involve=low"}]}}'
+hook_path qwen star_involve_gate
+case_ 'Qwen edit gate honors /teamwork involve=low'
+payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); put(r,"transcript_path",string(a(2))); print json(r)' "$project/src/example.sh" "$project/qwen-swarm.jsonl")
+run 0 "$payload" "$hook"
+assert_json 'if(!(equal(at(r,".hookSpecificOutput.permissionDecision"),parse("\"allow\"")))) exit 1'
+# Devin recorder via star_involve_prompt_token for /swarm, /teamwork, wrappers, reset, prose, and protected .env
+for pair in \
+    'dv-sw|/swarm finish leaf 01 involve=low' \
+    'dv-tw|/teamwork audit tests involve=low' \
+    'dv-sw-wrap|/swarm /star-auto finish leaf 01 involve=low' \
+    'dv-goal-wrap|/goal /star-auto finish leaf 01 involve=low'; do
+    sid="${pair%%|*}"
+    prompt="${pair#*|}"
+    case_ "Devin recorder honors multi-agent/wrapper prompt: $prompt"
+    devin_record "$sid" "$prompt"
+    devin_gate star_involve_gate "$sid"
+    assert_json 'if(!(equal(at(r,".decision"),parse("\"approve\"")))) exit 1'
+done
+case_ 'Devin involve gate still blocks .env under /swarm involve=low'
+hook_path devin star_involve_gate
+payload=$(star_json_new 'r=object(); x=object(); put(x,"file_path",string(a(1))); put(r,"tool_input",x); put(r,"session_id",string(a(2))); print json(r)' "$project/.env" "dv-sw")
+run 0 "$payload" "$hook"
+assert_equal ''
+case_ 'Devin recorder resets to .env after /swarm without involve='
+devin_record dv-sw '/swarm new task without token'
+devin_gate star_involve_gate dv-sw
+assert_equal ''
+case_ 'Devin recorder ignores non-command prose and lookalike /swarming'
+devin_record dv-sw-prose 'please use swarm involve=low'
+devin_gate star_involve_gate dv-sw-prose
+assert_equal ''
+devin_record dv-sw-look '/swarming goal involve=low'
+devin_gate star_involve_gate dv-sw-look
+assert_equal ''
+case_ 'Devin recorder respects stop= boundary on /swarm'
+devin_record dv-sw-stop '/swarm goal stop=never run involve=low jobs'
+devin_gate star_involve_gate dv-sw-stop
+assert_equal ''
 # Growing-tail (>256KB) transcript scan & cache invalidation.
 big_transcript="$project/involve-big.jsonl"
 {

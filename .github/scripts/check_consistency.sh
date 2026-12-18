@@ -750,10 +750,17 @@ if ! run_perl_report "Check 6" -e '
     conv_errors=1
 fi
 
-if awk '/^## 13\. /{exit} {print}' "${CONVENTIONS}" | grep -niE 'antigravity|claude|codex|cursor|devin|kimi|qwen|(^|[^[:alnum:]_])(agy|pi|dsh)([^[:alnum:]_]|$)|spawn_agent|invoke_subagent|run_subagent|reasoning_effort|AgentSwarm|SessionStart|default_effort'; then
+HARNESS_LEAK_RE='antigravity|claude|codex|cursor|devin|kimi|qwen|(^|[^[:alnum:]_])(agy|pi|dsh)([^[:alnum:]_]|$)|spawn_agent|invoke_subagent|run_subagent|reasoning_effort|AgentSwarm|SessionStart|default_effort|/swarm|/teamwork|Agent Teams|run_workflow'
+if awk '/^## 13\. /{exit} {print}' "${CONVENTIONS}" | grep -niE "${HARNESS_LEAK_RE}"; then
     fail "${CONVENTIONS}: harness-specific wording belongs in §13 (harness adapters)"
     conv_errors=1
 fi
+for neutral_doc in AGENTS.md .agents/commands/star-auto.md; do
+    if grep -niE "${HARNESS_LEAK_RE}" "${neutral_doc}"; then
+        fail "${neutral_doc}: harness-specific wording belongs in harness wrappers or conventions §13"
+        conv_errors=1
+    fi
+done
 if ! awk '/^## 13\. /{f=1;next} f&&NF{print;exit}' "${CONVENTIONS}" | grep -Fq 'This is the one section of this file that names a harness'; then
     fail "${CONVENTIONS}: §13 (harness adapters) no longer opens by claiming the harness names"
     conv_errors=1
@@ -1760,6 +1767,22 @@ for row in "${CONV_ITEMS[@]}"; do
         conv_errors=1
     fi
 done
+if ! grep -Fqx '### Collaborative multi-agent sessions' "${CONV_EN}"; then
+    fail "${CONV_EN}: missing §6 '### Collaborative multi-agent sessions' subsection"
+    conv_errors=1
+fi
+if ! grep -Fqx '### Multi-agent adapters' "${CONV_EN}"; then
+    fail "${CONV_EN}: missing §13 '### Multi-agent adapters' subsection"
+    conv_errors=1
+fi
+if ! grep -Fq 'collaborative multi-agent' AGENTS.md; then
+    fail "AGENTS.md: missing multi-agent collaboration boundaries in §5"
+    conv_errors=1
+fi
+if ! grep -Fqx '## Parallel and multi-agent coordination' .agents/commands/star-auto.md; then
+    fail ".agents/commands/star-auto.md: missing '## Parallel and multi-agent coordination' section"
+    conv_errors=1
+fi
 while IFS= read -r en_doc; do
     zh_doc="${en_doc%.md}.zh-CN.md"
     [[ -f "${zh_doc}" ]] || continue

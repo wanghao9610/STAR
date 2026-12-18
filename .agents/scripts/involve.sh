@@ -99,10 +99,11 @@ star_involve_token() { # $1 = command-args text -> low | medium | high | empty
     printf '%s' "${found}"
 }
 
-# Parse a typed user prompt: exit 1 if not a leading /star* command, else print
+# Parse a typed user prompt: exit 1 if not a leading /star*, /swarm, or /teamwork
+# command (optionally preceded by a single leading slash wrapper), else print
 # its involve token (or empty if none) and exit 0.
 star_involve_prompt_token() { # $1 = prompt text
-    local text="$1" args re='^/star(-[a-z0-9-]+)?([[:space:]]|$)'
+    local text="$1" args re='^(/[a-z0-9_-]+[[:space:]]+)?/(star(-[a-z0-9-]+)?|swarm|teamwork)([[:space:]]|$)'
     text="${text#"${text%%[![:space:]]*}"}"
     [[ "${text}" =~ ${re} ]] || return 1
     args="${text#"${BASH_REMATCH[0]}"}"

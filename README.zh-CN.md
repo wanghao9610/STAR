@@ -31,6 +31,7 @@ STAR 不绑定具体框架：研究工作流只约定过程、文件位置和验
 - [研究工作流](#研究工作流)
   - [模型选择建议](#模型选择建议)
 - [支持的 Agent 宿主](#支持的-agent-宿主)
+  - [多 Agent 协同](#多-agent-协同)
   - [会话钩子](#会话钩子)
   - [为状态收集脚本预先授权](#为状态收集脚本预先授权)
 - [项目记忆](#项目记忆)
@@ -60,6 +61,7 @@ STAR 不绑定具体框架：研究工作流只约定过程、文件位置和验
 - **可回溯、也能接着做的研究过程**：计划放在 `metds/plans/`，每个计划执行过程的中间文件放在 `tasks/`，一次 run 产生的东西放在 `wkdrs/`——重新上手时读的是文件，不是聊天记录。
 - **归项目所有的记忆**：一次会话学到、又没有任何计划或报告认领的事实——环境怪癖、长期偏好、走不通的路——记在 `.star/memory/` 里，并由钩子送到下一次会话面前，无论你用哪个宿主驱动 STAR。
 - **面向 AI 协作的规范**：为 Antigravity、Codex、Claude、Devin、DSH、Kimi Code、Cursor、Pi 和 Qwen Code 提供一致的项目约束和研究工作流，并支持中文与英文。
+- **硬边界下的原生多 Agent 协同**：无需新增斜杠命令即可在宿主多 Agent 会话与并行 `star-auto` 中自动生效——团队拓扑与内部协作完全自由，同时守住单写者共享记录、双轨 worktree/隔离工作区、独立上下文盲审以及不扩权的 `†` / STOP 红线门禁。
 - **受证据约束的自然行文**：覆盖回复、计划、文献笔记、进展 digest、方法文档和发布 README；改掉程式化表达，但不改事实、引用、数字、未确定性和负面结果。
 - **太大或只属于本机的东西不进版本库**：本地数据、模型权重、实验输出和环境配置默认不纳入版本控制。
 
@@ -317,7 +319,7 @@ STAR 带十五个技能，覆盖从一个还说不清的兴趣到写得出的方
 | Pi | `/star-<name>` | `/star-plan-coach 开放词汇检测` |
 | Qwen Code | `/star-<name>` | `/star-plan-coach 开放词汇检测` |
 
-Antigravity、Claude Code、Cursor、Devin、Pi 与 Qwen Code 直接从项目文件提供 `/star [你想做什么]`——Antigravity 走的是由 `.agents/skills.json` 注册的 `.agy/skills/` 下两个包装 skill，Devin 走 `.devin/skills/`，其余各家走命令文件。命令把请求交给 `.agents/commands/star.md`；空请求选择 `star-flow-status`，匹配到七个只能显式调用的 skill 之一时，则返回准确的 `/star-<name> <argument>` 命令并等待。同一批目录树还提供 `/star-auto <目标> [stop=<停止线>]`，在[规约 §10.7](docs/mds/star-workflow/research-workflow-conventions.md)（自主推进工作流）定义的授权下朝敲下的目标自主推进。
+Antigravity、Claude Code、Cursor、Devin、Pi 与 Qwen Code 直接从项目文件提供 `/star [你想做什么]`——Antigravity 走的是由 `.agents/skills.json` 注册的 `.agy/skills/` 下两个包装 skill，Devin 走 `.devin/skills/`，其余各家走命令文件。命令把请求交给 `.agents/commands/star.md`；空请求选择 `star-flow-status`，匹配到七个只能显式调用的 skill 之一时，则返回准确的 `/star-<name> <argument>` 命令并等待。同一批目录树还提供 `/star-auto <目标> [stop=<停止线>]`，在[规约 §10.7](docs/mds/star-workflow/research-workflow-conventions.md)（自主推进工作流）定义的授权下朝敲下的目标自主推进，并在协同多 Agent 会话或具备并行派发能力的宿主上按[规约 §6](docs/mds/star-workflow/research-workflow-conventions.md#6-delegation) 与 [§11](docs/mds/star-workflow/research-workflow-conventions.md#11-execution-branches-and-worktrees) 并行推进多个已就绪且文件不重叠的叶子。原生多 Agent 会话直接从 `AGENTS.md` 与规约自动继承护栏，无需新增命令。
 
 Codex 把共享分流器打包成仓库内的 `star` 插件。在仓库根目录注册并安装一次，然后新开会话：
 
@@ -433,9 +435,15 @@ STAR 原生支持九个宿主，全部共用 `.agents/scripts/` 下的八核 Bas
 | Pi（`pi`） | `.pi/skills/` | `.pi/extensions/star-hooks/index.ts` | —（无权限弹窗） | 信任项目（`/trust`） |
 | Qwen Code（`qwen`） | `.qwen/skills/` | `.qwen/settings.json` | `star_involve_gate.sh` | 无（随仓库带好；`scan.sh` 已预批） |
 
+### 多 Agent 协同
+
+STAR 与宿主原生多 Agent 模式直接衔接，不新增第三个斜杠命令，也不规定固定角色名册。`AGENTS.md` §5 与[规约 §6](docs/mds/star-workflow/research-workflow-conventions.md#6-delegation) 将团队拓扑、角色分工、临时 helper 与成员讨论交给 Agent 自主决定，同时守住五条硬边界：skill 作为结果契约并透传 `involve=` / 语言 / 溯源；持久实验叶子沿用 §11 同级 worktree，纯代码试错可用临时隔离工作区并在清理前合回验证；共享真相（`metds/plans/*`、基分支合并、汇总表、`reference.bib`、`.star/memory/`）归协调者单写（成员通过 `<run>:PF<n>` 上报计划问题）；独立盲审在全新上下文中运行、不复用实现讨论记录；多 Agent 模式不扩大 `†` 或 STOP 红线权限，并设 2–3 轮无收敛熔断。
+
+[规约 §13](docs/mds/star-workflow/research-workflow-conventions.md#13-harness-adapters) 按能力分级覆盖全部九个宿主：**Antigravity**（`/swarm`、`/teamwork`、按需内联 `run_workflow` 用于强 Schema 采集或物理隔离盲审而不新增 `.agy/workflows/*.py` 静态文件，以及经 `swarm` 模型列表按具体模型绑定 Worker）、**Claude Code**（Agent Teams 与并行 `Agent` 派发）、**Codex**（多 Agent `spawn_agent` 配合按次 `reasoning_effort` 与 `fork_turns: "none"`）、**Kimi Code**（`AgentSwarm` 与模型池别名）、**Pi**（`star_subagent` 的 `tasks[]` / `chain[]`），以及 **Cursor**、**Devin**、**DSH**、**Qwen Code** 的单层子 Agent 兼容。
+
 ### 会话钩子
 
-会话开始时有两个钩子：一个记录各 skill 写进每份产物的模型 id，另一个把[项目记忆](#项目记忆)的索引送到 agent 面前。在 Claude Code 里，子代理启动时这两个钩子会再跑一次——会话钩子在子代理里根本不触发：溯源钩子把解析该 delegate 自己转录的命令交给它，于是 delegate 写出的产物记录的是真正写下它的那个模型，而不是会话的模型；记忆钩子则为它重放一遍索引。Antigravity 会为每个 `invoke_subagent` 子对话再触发一次 `SessionStart`，所以它的受托者两行都能收到。Devin 的事件表里根本没有子代理事件，所以 Devin 派出的受托者两行都收不到——它要的东西由派发简报自己带去。Antigravity、Claude、Codex、Qwen Code 和 Devin 还各带第三个钩子，不是会话钩子：`.env` 写着 `INVOLVE=low` 时，它替你回答文件编辑前的权限弹窗，其他档位什么都不做。在 Antigravity 上它同时覆盖 CLI（`write_file`、`edit_file`）与 IDE（`write_to_file`、`replace_file_content`、`multi_replace_file_content`）文件工具；在 Devin 上它只覆盖 `edit`、`write` 与 `notebook_edit` 三个工具（经 `apply_patch` 做的编辑仍会弹窗）。它和前两个一样随仓库注册好，分别在 `.agents/hooks.json`、`.claude/settings.json`、`.codex/hooks.json`、`.qwen/settings.json` 和 `.devin/hooks.v1.json` 里。Claude 与 Devin 还注册了 `star_bash_gate.sh`：`low` 档会放行普通本地 shell 命令，包括上面受守卫的 worktree 与提交流程；删除、`sudo`、系统改动、进程控制、`git push` 和强制复制/移动仍走宿主原有提示。Cursor、DSH、Kimi Code 和 Pi 没有文件编辑闸门：Cursor 没有在文件编辑前触发的钩子，Kimi 的 `PermissionRequest` 只能旁观它旁边那个弹窗，Pi 根本不提供权限弹窗。DSH 也没有可回答的弹窗，原因在它自己身上：默认的 `workspace-write` 沙箱让项目内的编辑直接执行、不问；文件操作在那里唯一会发起的审批，是为写到工作区**之外**而一次性申请更宽的沙箱——而这个闸门在任何宿主上都只在运行的 worktree（`../<根目录名>--wt/<run>/`，规约 §11.8）里回答这种情况，项目根目录之外的其他路径它一概不管。何况那座桥也不会认 `allow`。每棵宿主树还各带一个钩子，同样不是会话钩子，且任何档位都在跑：`star_commit_guard.sh` 会拒掉[工作流规约](docs/mds/star-workflow/research-workflow-conventions.md) §1 明令禁止的 git 命令——整批或强制 stage、历史改写、以及暂存文件超过 10 MB 的提交——也会拒掉某个 run 备好命令（`execs/scpts/<run>.sh`）的启动，除非该 run 的代码审查通过了门禁且内容绑定的 `REVIEW_STATE.md` 与当前源码、配置和计划输入一致（由 `review_state.sh check` 核验）。Antigravity、Claude、Codex、Devin、DSH、Kimi Code 与 Qwen Code 把它挂在 `PreToolUse` 上，Cursor 挂在 `beforeShellExecution`，Pi 挂在它的 `tool_call` 事件——那都是各家裁决一条 shell 命令的地方。matcher 用的是各家自己的工具名：Antigravity 是 `run_command`，Claude、Codex 与 Kimi Code 是 `Bash`，Devin 是 `^exec$`（加了锚点，因为 Devin 会在工具名的任意位置匹配），Qwen Code 是 `run_shell_command`（它的 matcher 读的是工具标识符，不是界面上显示的名字），DSH 与 Pi 是小写的 `bash`。它是 `INVOLVE=low` 自行回答提交提议之后垫在底下的那层地板：被它拒掉的命令，归你自己运行。
+会话开始时有两个钩子：一个记录各 skill 写进每份产物的模型 id，另一个把[项目记忆](#项目记忆)的索引送到 agent 面前。在 Claude Code 里，子代理启动时这两个钩子会再跑一次——会话钩子在子代理里根本不触发：溯源钩子把解析该 delegate 自己转录的命令交给它，于是 delegate 写出的产物记录的是真正写下它的那个模型，而不是会话的模型；记忆钩子则为它重放一遍索引。Antigravity 会为每个 `invoke_subagent` 子对话再触发一次 `SessionStart`，所以它的受托者两行都能收到。Devin 的事件表里根本没有子代理事件，所以 Devin 派出的受托者两行都收不到——它要的东西由派发简报自己带去。Antigravity、Claude、Codex、Qwen Code 和 Devin 还各带第三个钩子，不是会话钩子：当有效参与度解析为 `low` 时——来自 `.env` 的 `INVOLVE=low`，或本次会话最近一条 `/star*`、`$star*`（Codex）、`/swarm`、`/teamwork` 或单前置包装命令中的 `involve=` token（后续匹配命令未带 `involve=` 时重置回 `.env`，受保护路径始终不自动放行）——它替你回答文件编辑前的权限弹窗，其他档位什么都不做。在 Antigravity 上它同时覆盖 CLI（`write_file`、`edit_file`）与 IDE（`write_to_file`、`replace_file_content`、`multi_replace_file_content`）文件工具；在 Devin 上它只覆盖 `edit`、`write` 与 `notebook_edit` 三个工具（经 `apply_patch` 做的编辑仍会弹窗）。它和前两个一样随仓库注册好，分别在 `.agents/hooks.json`、`.claude/settings.json`、`.codex/hooks.json`、`.qwen/settings.json` 和 `.devin/hooks.v1.json` 里。Claude 与 Devin 还注册了 `star_bash_gate.sh`：`low` 档会放行普通本地 shell 命令，包括上面受守卫的 worktree 与提交流程；删除、`sudo`、系统改动、进程控制、`git push` 和强制复制/移动仍走宿主原有提示。Cursor、DSH、Kimi Code 和 Pi 没有文件编辑闸门：Cursor 没有在文件编辑前触发的钩子，Kimi 的 `PermissionRequest` 只能旁观它旁边那个弹窗，Pi 根本不提供权限弹窗。DSH 也没有可回答的弹窗，原因在它自己身上：默认的 `workspace-write` 沙箱让项目内的编辑直接执行、不问；文件操作在那里唯一会发起的审批，是为写到工作区**之外**而一次性申请更宽的沙箱——而这个闸门在任何宿主上都只在运行的 worktree（`../<根目录名>--wt/<run>/`，规约 §11.8）里回答这种情况，项目根目录之外的其他路径它一概不管。何况那座桥也不会认 `allow`。每棵宿主树还各带一个钩子，同样不是会话钩子，且任何档位都在跑：`star_commit_guard.sh` 会拒掉[工作流规约](docs/mds/star-workflow/research-workflow-conventions.md) §1 明令禁止的 git 命令——整批或强制 stage、历史改写、以及暂存文件超过 10 MB 的提交——也会拒掉某个 run 备好命令（`execs/scpts/<run>.sh`）的启动，除非该 run 的代码审查通过了门禁且内容绑定的 `REVIEW_STATE.md` 与当前源码、配置和计划输入一致（由 `review_state.sh check` 核验）。Antigravity、Claude、Codex、Devin、DSH、Kimi Code 与 Qwen Code 把它挂在 `PreToolUse` 上，Cursor 挂在 `beforeShellExecution`，Pi 挂在它的 `tool_call` 事件——那都是各家裁决一条 shell 命令的地方。matcher 用的是各家自己的工具名：Antigravity 是 `run_command`，Claude、Codex 与 Kimi Code 是 `Bash`，Devin 是 `^exec$`（加了锚点，因为 Devin 会在工具名的任意位置匹配），Qwen Code 是 `run_shell_command`（它的 matcher 读的是工具标识符，不是界面上显示的名字），DSH 与 Pi 是小写的 `bash`。它是 `INVOLVE=low` 自行回答提交提议之后垫在底下的那层地板：被它拒掉的命令，归你自己运行。
 
 用 **Kimi Code** 或 **DSH** 驱动 STAR 时，每台机器运行一次对应的安装脚本，把钩子注册上，各 skill 也才能记录真实的 `model_id` 而不是 `unrecorded`：
 
@@ -563,7 +571,7 @@ bash execs/configure.sh
 
 | 宿主 | STAR 如何选择受托者模型 |
 | --- | --- |
-| Antigravity | 通过 `invoke_subagent` 按次传入 `Model`，仅接受 `inherit`、`flash_lite`、`flash` 或 `pro`；不支持按次思考深度，无需写入文件。 |
+| Antigravity | 通过 `invoke_subagent` / `run_workflow` 按次传入 `Model`，仅接受 `inherit`、`flash_lite`、`flash` 或 `pro`（不支持按次思考深度，无需写入文件）；在 `/swarm` 中，协调者还可通过 `swarm` 模型列表为 Worker 绑定具体模型，并用 `swarm` `model` 原地切换等待中的 Worker。 |
 | Claude Code | 按次传入模型；`configure.sh` 同步具名代理和技能清单中的模型与深度。 |
 | [Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents#choosing-models-and-reasoning) | 每次派发传入 `model` 与受支持的 `reasoning_effort`；显式深度即使不换模型，也会触发使用全新上下文的委派。
 | [Kimi Code](https://moonshotai.github.io/kimi-code/en/configuration/config-files.html#subagent-model-pool) | 当前工具通过可选择的 secondary-model pool 提供 `model` 时，传入池接受的别名。模型池由用户自己的 Kimi 配置管理。 |
