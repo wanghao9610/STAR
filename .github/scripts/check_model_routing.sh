@@ -302,6 +302,9 @@ grep -Fq '`inherit` means keep the active session'\''s model' "${ROOT_DIR}/.agy/
 	fail "Antigravity star-auto does not treat inherit as keeping the active session model"
 grep -Fq 'WaitMsBeforeAsync: 500' "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md" ||
 	fail "Antigravity star-auto does not use native run_command backgrounding for launch waits"
+if grep -Fq 'then end the turn' "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md"; then
+	fail "Antigravity star-auto still unconditionally ends the turn immediately after launching a background command"
+fi
 note "Antigravity summaries validate invoke_subagent Model literals, warn on invalid values, and document delegate routing"
 
 # --kimi-pool registers the variants and pool keys the kimi tier entries need in

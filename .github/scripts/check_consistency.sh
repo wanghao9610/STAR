@@ -1783,6 +1783,16 @@ if ! grep -Fqx '## Parallel and multi-agent coordination' .agents/commands/star-
     fail ".agents/commands/star-auto.md: missing '## Parallel and multi-agent coordination' section"
     conv_errors=1
 fi
+if ! grep -Fq 'launch_state.sh' .agents/commands/star-auto.md; then
+    fail ".agents/commands/star-auto.md: missing required 'launch_state.sh' launch/receipt contract"
+    conv_errors=1
+fi
+for forbidden_phrase in 'Never on a timer' 'no log read, no status pass, no watch'; do
+    if grep -Fq "${forbidden_phrase}" .agents/commands/star-auto.md; then
+        fail ".agents/commands/star-auto.md: re-introduced removed monitoring prohibition '${forbidden_phrase}'"
+        conv_errors=1
+    fi
+done
 while IFS= read -r en_doc; do
     zh_doc="${en_doc%.md}.zh-CN.md"
     [[ -f "${zh_doc}" ]] || continue
