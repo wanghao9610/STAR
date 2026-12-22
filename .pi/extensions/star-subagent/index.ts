@@ -11,7 +11,7 @@
  *
  * Uses JSON mode to capture structured output from subagents.
  *
- * Vendored from pi's own examples/extensions/subagent (pi 0.84.1, MIT), with five
+ * Vendored from pi's own examples/extensions/subagent (pi 0.84.1, MIT), with six
  * deviations from upstream:
  *
  * 1. The tool is star_subagent, not subagent, so a user-level copy of the same example
@@ -27,6 +27,8 @@
  *    before the first dispatch instead of learning them from a failed call.
  * 5. Signal termination is a failure, and cancellation escalates while the child is
  *    still running, clearing its timer and abort listener when the child exits.
+ * 6. While edit and write are both disabled, as a plan mode leaves them, a dispatch to
+ *    an agent that could write is refused (write-guard.ts).
  */
 
 import { spawn } from "node:child_process";
@@ -47,6 +49,7 @@ import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
 import { waitForChildProcess } from "./process-lifecycle.ts";
+import { isReadOnlySession, type SubagentInput, writeCapableAgents } from "./write-guard.ts";
 
 const MAX_PARALLEL_TASKS = 8;
 const MAX_CONCURRENCY = 4;
@@ -319,7 +322,6 @@ async function runSingleAgent(
 	}
 
 	const args: string[] = ["--mode", "json", "-p", "--no-session"];
-	if (process.env.STAR_PI_PLAN_MODE === "1") args.push("--star-plan");
 	const inheritsDispatchConfig = !requestedModel && !agent.model;
 	// An empty model string is no request: it inherits like an absent one.
 	const model = requestedModel || agent.model || dispatchDefaults.model;
@@ -491,6 +493,18 @@ const SubagentParams = Type.Object({
 });
 
 export default function (pi: ExtensionAPI) {
+	pi.on("tool_call", async (event, ctx) => {
+		if (event.toolName !== "star_subagent" || !isReadOnlySession(pi.getActiveTools())) return;
+
+		const input = event.input as SubagentInput;
+		const writers = writeCapableAgents(input, discoverAgents(ctx.cwd, input.agentScope ?? "project").agents);
+		if (writers.length === 0) return;
+		return {
+			block: true,
+			reason: `Read-only session (edit and write are disabled): ${writers.join(", ")} can edit files or run unrestricted bash. Delegate to a read-only agent, or leave plan mode first.`,
+		};
+	});
+
 	pi.registerTool({
 		name: "star_subagent",
 		label: "STAR subagent",

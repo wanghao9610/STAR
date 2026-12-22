@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { waitForChildProcess } from "../../../.pi/extensions/star-subagent/process-lifecycle.ts";
+import { isReadOnlySession, writeCapableAgents } from "../../../.pi/extensions/star-subagent/write-guard.ts";
 
 function spawnNode(source) {
 	return spawn(process.execPath, ["-e", source], { stdio: ["ignore", "pipe", "pipe"] });
@@ -169,4 +170,31 @@ test("honors an already-aborted signal", { timeout: 2000 }, async (t) => {
 
 	assert.equal(result.wasAborted, true);
 	assert.equal(result.signal, "SIGKILL");
+});
+
+test("a session is read-only only when both edit and write are disabled", () => {
+	assert.equal(isReadOnlySession(["read", "bash", "grep", "find", "ls", "star_subagent"]), true);
+	assert.equal(isReadOnlySession(["read", "bash", "edit", "write"]), false);
+	assert.equal(isReadOnlySession(["read", "edit"]), false);
+	assert.equal(isReadOnlySession(["read", "write"]), false);
+});
+
+test("names every delegate that can edit or run unrestricted bash, in every dispatch shape", () => {
+	const agents = [
+		{ name: "star-collector", tools: ["read", "grep", "find", "ls", "bash"] },
+		{ name: "star-auditor", tools: ["read", "grep", "find", "ls"] },
+		{ name: "star-implementer", tools: ["read", "bash", "edit", "write"] },
+		{ name: "empty-tools", tools: [] },
+		{ name: "untyped" },
+	];
+	assert.deepEqual(writeCapableAgents({ agent: "star-auditor" }, agents), []);
+	assert.deepEqual(writeCapableAgents({ agent: "star-collector" }, agents), ["star-collector"]);
+	assert.deepEqual(writeCapableAgents({ agent: "star-implementer" }, agents), ["star-implementer"]);
+	assert.deepEqual(writeCapableAgents({ agent: "empty-tools" }, agents), ["empty-tools"]);
+	assert.deepEqual(writeCapableAgents({ agent: "untyped" }, agents), ["untyped"]);
+	assert.deepEqual(writeCapableAgents({ tasks: [{ agent: "star-auditor" }, { agent: "star-collector" }] }, agents), ["star-collector"]);
+	assert.deepEqual(writeCapableAgents({ tasks: [{ agent: "star-auditor" }, { agent: "star-implementer" }] }, agents), ["star-implementer"]);
+	assert.deepEqual(writeCapableAgents({ chain: [{ agent: "star-collector" }, { agent: "untyped" }] }, agents), ["star-collector", "untyped"]);
+	assert.deepEqual(writeCapableAgents({ chain: [{ agent: "star-auditor" }] }, agents), []);
+	assert.deepEqual(writeCapableAgents({ agent: "unknown" }, agents), []);
 });

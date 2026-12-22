@@ -56,7 +56,6 @@ HOOK_TREES=(
 # skills — a project's own extensions sit beside them and an update keeps those.
 EXTENSION_TREES=(
     ".pi/agents"
-    ".pi/extensions/star-plan-mode"
     ".pi/extensions/star-subagent"
 )
 # Claude Code, Cursor, Devin and Qwen load named subagents from their project trees.
@@ -119,6 +118,9 @@ RETIRED_STAR_PATHS=(
     ".agents/scripts/memory_core.sh"
     ".claude/hooks/star_plan_gate.sh"
     ".gemini/antigravity-cli"
+    # Files, not the directory: upstream keeps a README.md there for older updaters.
+    ".pi/extensions/star-plan-mode/index.ts"
+    ".pi/extensions/star-plan-mode/utils.ts"
     "docs/mds/star-workflow/memory_spec.md"
     "docs/mds/star-workflow/model_id_spec.md"
     "docs/mds/star-workflow/harness-adapters.md"

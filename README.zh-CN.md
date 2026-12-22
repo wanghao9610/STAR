@@ -120,7 +120,7 @@ STAR/
 ├── .devin/config.json      # 关闭 Devin 对 Claude、Codex 与 Cursor 的兼容导入
 ├── .dsh/hooks/             # DSH 的会话钩子，登记在 .dsh/hooks.json（见支持的 Agent 宿主）
 ├── .kimi-code/hooks/       # Kimi Code 的会话钩子（见支持的 Agent 宿主）
-├── .pi/extensions/         # Pi 的扩展：STAR 的会话钩子，外加子代理、计划模式、结构化提问
+├── .pi/extensions/         # Pi 的扩展：STAR 的会话钩子，外加子代理、结构化提问
 ├── .qwen/hooks/            # Qwen Code 的钩子：model-id 溯源、项目记忆、提交守卫、INVOLVE=low 编辑放行
 ├── .star/memory/           # 项目记忆：先前会话学到的事实（local/ 不入库）
 ├── .agents/commands/       # 各宿主命令共同读取的 /star 分流规则与 /star-auto 流程
@@ -525,7 +525,7 @@ bash execs/update.sh
 - `.dsh/commands/` 与 `.kimi-code/plugins/`——DSH 和 Kimi 的 `/star` 与 `/star-auto` 命令包，各自只在选中对应宿主时更新
 - `.agents/commands/`——唯一共享的 `/star` 分流名册与 `/star-auto` 流程——然后是 `.claude/commands/`、`.cursor/commands/`、`.qwen/commands/` 与 `.pi/prompts/` 中的宿主薄包装，外加 Pi 那份每个 skill 一条的 `/star-<名>`、Antigravity 在 `.agy/skills/` 下的两个包装 skill（由 `.agents/skills.json` 注册），以及 Devin 在 `.devin/skills/` 下的包装 skill
 - `.claude/agents/`、`.cursor/agents/`、`.devin/agents/` 与 `.qwen/agents/`——这四个宿主派发一次档位运行所用的具名代理 `star-plan`、`star-exec`、`star-read`，由 `bash execs/configure.sh` 从 `.env` 盖章：Cursor、Devin 与 Qwen 盖该档的 `model`，Claude Code 盖它的 `effort`
-- `.pi/agents/`、`.pi/extensions/star-plan-mode/`、`.pi/extensions/star-subagent/`、`.pi/extensions/star-permission-gate.ts` 与 `.pi/extensions/star-questionnaire.ts`——Pi 内核不自带的子代理、计划模式与结构化提问；你项目自己的扩展就放在它们旁边，不会被动到
+- `.pi/agents/`、`.pi/extensions/star-subagent/`、`.pi/extensions/star-permission-gate.ts` 与 `.pi/extensions/star-questionnaire.ts`——Pi 内核不自带的子代理、危险命令确认与结构化提问；你项目自己的扩展就放在它们旁边，不会被动到。Pi 内核同样没有计划模式，STAR 也不提供：需要时请自行安装 Pi 官方的 `examples/extensions/plan-mode` 或同类扩展
 - `.agy/hooks/`、`.claude/hooks/`、`.codex/hooks/`、`.cursor/hooks/`、`.devin/hooks/`、`.dsh/hooks/`、`.kimi-code/hooks/`、`.pi/extensions/star-hooks/`、`.qwen/hooks/`，以及配套模板文件（`.dsh/cordis.patch.yml`、`.kimi-code/hooks.example.toml` 与 `.pi/extensions/star-hooks/index.ts`）——model-id 溯源、项目记忆、提交守卫与 INVOLVE=low 放行编辑钩子
 - `docs/mds/star-workflow/research-workflow-conventions.md`——skill 运行时读取的共享工作流规约（面向人类查阅的 `research-workflow-skills*.md` 使用指南以及 `docs/srcs/` 下 STAR 自有的图标和流程图留在上游仓库，不再同步到下游）
 - `execs/run.sh`——出厂的实验启动脚本；你对它的改动会被替换，而它所启动的实验脚本（`execs/scpts/` 下）属于项目自己，绝不会被动到

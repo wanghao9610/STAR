@@ -86,9 +86,15 @@ grep -qF 'bash .dsh/hooks/install.sh' "${WORK_DIR}/upd1.log" || \
     { cat "${WORK_DIR}/upd1.log" >&2; fail "full update omitted DSH hooks install notice"; }
 grep -qF 'bash .kimi-code/hooks/install.sh' "${WORK_DIR}/upd1.log" || \
     { cat "${WORK_DIR}/upd1.log" >&2; fail "full update omitted Kimi hooks install notice"; }
+# The one exception is a placeholder for updaters released before 2026-12-22, which stop
+# when this path is missing upstream. It must stay upstream and never reach a project.
+PLACEHOLDER=".pi/extensions/star-plan-mode/README.md"
+[[ -f "${UP}/${PLACEHOLDER}" ]] || fail "upstream dropped ${PLACEHOLDER}, which older updaters require"
+[[ ! -e "${DOWN}/${PLACEHOLDER}" ]] || fail "full update delivered the upstream-only ${PLACEHOLDER}"
 # Every tracked harness + .agents file must be present and match upstream bytes.
 while IFS= read -r rel; do
     [[ -n "${rel}" ]] || continue
+    [[ "${rel}" != "${PLACEHOLDER}" ]] || continue
     [[ -f "${DOWN}/${rel}" ]] || fail "full update omitted ${rel}"
     cmp -s "${UP}/${rel}" "${DOWN}/${rel}" || fail "full update byte mismatch on ${rel}"
 done < <(git -C "${UP}" ls-files .agy .claude .codex .cursor .devin .dsh .kimi-code .pi .qwen .agents AGENTS.md)

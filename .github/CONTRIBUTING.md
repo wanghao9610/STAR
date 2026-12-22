@@ -100,7 +100,7 @@ drift.
 | `.cursor` | Cursor | `/star-*` | `SwitchMode` → `plan` | `Task`, `subagent_type: explore`; writing delegates set no type | `AskQuestion` |
 | `.dsh` | DSH | `/skill:star-*` | `exit_plan_mode` only — the human turns plan mode on | `subagent`, no type parameter at all | `ask_user_question` |
 | `.kimi-code` | Kimi | `/skill:star-*` | `EnterPlanMode` / `ExitPlanMode` | `Agent`, `subagent_type: explore` / `coder` | `AskUserQuestion` |
-| `.pi` | Pi | `/star-*` | `/star-plan` is the user's switch, so the skill holds the gate itself | `star_subagent`, `agent:` naming a `.pi/agents/` entry | `star_questionnaire` |
+| `.pi` | Pi | `/star-*` | none — Pi has no plan tool, so the skill holds the gate itself | `star_subagent`, `agent:` naming a `.pi/agents/` entry | `star_questionnaire` |
 | `.qwen` | Qwen Code | `/star-*` | `enter_plan_mode` / `exit_plan_mode` | `agent`, `subagent_type: Explore` / `general-purpose` | `ask_user_question` |
 
 Measured distribution, as a sanity check when you are unsure whether something is adaptation or drift:
@@ -238,19 +238,20 @@ Everything else — rules, thresholds, step semantics, what each may write, rubr
 Pi's built-in tools are `read`, `bash`, `edit`, `write`, `grep`, `find`, `ls` — lowercase, and that is
 how this tree writes them. What matters more is what its own docs say it **intentionally does not
 include**: sub-agents, plan mode, permission popups, MCP, to-dos, background bash. Three of those are
-mechanisms the other five trees lean on. Rather than substitute for them, `.pi` vendors them from
-**pi's own `examples/extensions`** (MIT), under `.pi/extensions/`:
+mechanisms the other five trees lean on. Rather than substitute for sub-agents and the confirm, `.pi`
+vendors them, and a structured question tool, from **pi's own `examples/extensions`** (MIT), under
+`.pi/extensions/`. Plan mode is left to the user, who can install one:
 
 | Mechanism | Other trees | `.pi` |
 |---|---|---|
 | Structured questions | `AskUserQuestion` / `AskQuestion` / `request_user_input` / `ask_user_question` | `star_questionnaire` — one question per call, 2–4 options with the recommendation marked. Headless it returns `UI not available`, which is a stop, not a cue to ask in plain text instead. |
-| Plan approval | `EnterPlanMode` / `ExitPlanMode` / `SwitchMode` / `update_plan` | `/star-plan` exists but is the **user's** switch: the extension registers a command and a flag, no tool. So the executor's Step 3 is still the mode it imposes on itself — it says out loud that nothing is written or run until Step 4's approval, and holds itself to it. |
+| Plan approval | `EnterPlanMode` / `ExitPlanMode` / `SwitchMode` / `update_plan` | None shipped. A plan mode the user installs is the **user's** switch: pi's own example registers a command and a flag, no tool. So the executor's Step 3 is the mode it imposes on itself — it says out loud that nothing is written or run until Step 4's approval, and holds itself to it. |
 | Delegation | `Agent` / `Task` / `spawn_agent` / `agent` | `star_subagent`, dispatching to the roster in `.pi/agents/`: `star-collector` (read-only, §6.4), `star-implementer` (one step under a brief, §6.5), `star-auditor` (blind second read, §6.7), and `star-runner` (complete skill or stage dispatch for `star-auto` and EXEC hand-offs, §10.8). Its scope parameter defaults to `project` so it reaches that roster; upstream defaults to the user's own. |
 
 **The two separators are not a slip.** `star_subagent` and `star_questionnaire` are tool names, and
 every tool name in all seven trees is snake or camel — `ask_user_question`, `spawn_agent`,
 `update_plan`, `AskUserQuestion` — as is every multi-word tool in pi's own examples
-(`structured_output`, `reload_runtime`, `tool_search`). `star-collector`, `/star-plan` and
+(`structured_output`, `reload_runtime`, `tool_search`). `star-collector` and
 `star-code-architect` are things a person types or a file is named, and those are kebab throughout.
 Unifying them would make one side the only exception in the repository.
 

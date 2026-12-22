@@ -50,12 +50,12 @@ When all sections are `done` (or `skipped`): Before listing anything, send the r
 --- 1
 2. **Make the plan visible, then proceed within scope.** Convert the sub-plan into an `EXEC_PLAN` whose actions each name files, commands, artifacts, and the action's own check. Use `EnterPlanMode` / `ExitPlanMode` only when a material decision remains unresolved; otherwise present the plan in commentary and continue without another approval gate. Invoking this executor authorizes ordinary in-scope implementation and light validation; request new direction only when a decision would materially change scope or require new authority.
 +++ 1
-2. **Make the plan visible, then proceed within scope.** Build and present the concrete `EXEC_PLAN`. `/star-plan` is the user's switch, not a tool this skill can invoke; do not require it or create a general approval gate. Use `star_questionnaire` only for a material decision that remains unresolved. Ordinary in-scope implementation and light validation are already authorized.
+2. **Make the plan visible, then proceed within scope.** Build and present the concrete `EXEC_PLAN`. Pi has no plan tool this skill can invoke, and a plan mode the user installed is the user's switch; do not require one or create a general approval gate. Use `star_questionnaire` only for a material decision that remains unresolved. Ordinary in-scope implementation and light validation are already authorized.
 ### star-plan-executor/SKILL.md
 --- 1
 1. Draft EXEC_PLAN in the current mode when target, research scope, acceptance, key inputs, cost, and authority are settled. Use `EnterPlanMode` for material workflow choices still needing the user, and follow any active host approval requirement.
 +++ 1
-1. `/star-plan` is the user's switch and cannot be invoked here. Draft in the current mode; use `star_questionnaire` for material workflow choices still needing the user, and follow any active host approval requirement.
+1. Pi has no plan tool to invoke here. Draft in the current mode; use `star_questionnaire` for material workflow choices still needing the user, and follow any active host approval requirement.
 ### star-plan-executor/SKILL.md
 --- 1
 1. Present the concrete plan in commentary. If `EnterPlanMode` was used, call `ExitPlanMode` only to settle the material choices displayed with it; existing applicable authorization is reused. One commit per verified work unit is recommended; preserve a recorded choice, including per-action commits, otherwise `low` takes it, `medium` asks with the plan, and `high` asks separately. Resolve divergence rows through `references/plan-sync-rules.md`; `auto=unattended` covers only tactical rows that leave research scope, key inputs, §5 acceptance, and approved cost unchanged.

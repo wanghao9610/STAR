@@ -120,7 +120,7 @@ STAR/
 ├── .devin/config.json      # Turns off Devin's Claude, Codex, and Cursor compatibility imports
 ├── .dsh/hooks/             # Session hooks for DSH, listed in .dsh/hooks.json (see Agent harnesses)
 ├── .kimi-code/hooks/       # Session hooks for Kimi Code (see Agent harnesses)
-├── .pi/extensions/         # Pi extensions: STAR's session hooks, plus sub-agents, plan mode, questions
+├── .pi/extensions/         # Pi extensions: STAR's session hooks, plus sub-agents, questions
 ├── .qwen/hooks/            # Hooks for Qwen Code: model-id provenance, project memory, commit guard, involve gate
 ├── .star/memory/           # Project memory: what earlier sessions learned (local/ is git-ignored)
 ├── .agents/commands/       # Shared /star router and /star-auto procedure, read by each harness-owned command
@@ -533,7 +533,7 @@ By default, the command updates these paths from STAR's `main` branch — every 
 - `.dsh/commands/` and `.kimi-code/plugins/` — the DSH and Kimi `/star` and `/star-auto` command packages, updated only when their respective harness is selected
 - `.agents/commands/` — the single shared `/star` routing roster and the `/star-auto` procedure — then the thin harness wrappers in `.claude/commands/`, `.cursor/commands/`, `.qwen/commands/`, and `.pi/prompts/`, plus Pi's one prompt per skill, `/star-<name>`, Antigravity's two wrapper skills in `.agy/skills/` (registered by `.agents/skills.json`), and Devin's wrapper skills in `.devin/skills/`
 - `.claude/agents/`, `.cursor/agents/`, `.devin/agents/` and `.qwen/agents/` — the named `star-plan`, `star-exec` and `star-read` agents those four harnesses dispatch a tier's run to, stamped from `.env` by `bash execs/configure.sh`: Cursor, Devin and Qwen take the tier's `model`, Claude Code its `effort`
-- `.pi/agents/`, `.pi/extensions/star-plan-mode/`, `.pi/extensions/star-subagent/`, `.pi/extensions/star-permission-gate.ts`, and `.pi/extensions/star-questionnaire.ts` — the sub-agents, plan mode, and structured questions Pi's core does not ship; your project's own extensions sit beside them and are kept
+- `.pi/agents/`, `.pi/extensions/star-subagent/`, `.pi/extensions/star-permission-gate.ts`, and `.pi/extensions/star-questionnaire.ts` — the sub-agents, dangerous-command confirmation, and structured questions Pi's core does not ship; your project's own extensions sit beside them and are kept. Pi's core has no plan mode either, and STAR does not add one: install Pi's own `examples/extensions/plan-mode` or a similar extension if you want it
 - `.agy/hooks/`, `.claude/hooks/`, `.codex/hooks/`, `.cursor/hooks/`, `.devin/hooks/`, `.dsh/hooks/`, `.kimi-code/hooks/`, `.pi/extensions/star-hooks/`, `.qwen/hooks/`, and companion hook templates (`.dsh/cordis.patch.yml`, `.kimi-code/hooks.example.toml`, and `.pi/extensions/star-hooks/index.ts`) — the model-id provenance, project memory, commit-guard, and involve-gate hooks
 - `docs/mds/star-workflow/research-workflow-conventions.md` — the shared workflow conventions skills read at runtime (the human-facing `research-workflow-skills*.md` guides and STAR's own images under `docs/srcs/` stay in the upstream repository and are not synced downstream)
 - `execs/run.sh` — the stock experiment launcher; your own edits to it are replaced, while the experiment scripts it launches, under `execs/scpts/`, are yours and are never touched
