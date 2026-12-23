@@ -439,7 +439,7 @@ STAR 原生支持九个宿主，全部共用 `.agents/scripts/` 下的八核 Bas
 
 STAR 与宿主原生多 Agent 模式直接衔接，不新增第三个斜杠命令，也不规定固定角色名册。`AGENTS.md` §5 与[规约 §6](docs/mds/star-workflow/research-workflow-conventions.md#6-delegation) 将团队拓扑、角色分工、临时 helper 与成员讨论交给 Agent 自主决定，同时守住五条硬边界：skill 作为结果契约并透传 `involve=` / 语言 / 溯源；持久实验叶子沿用 §11 同级 worktree，纯代码试错可用临时隔离工作区并在清理前合回验证；共享真相（`metds/plans/*`、基分支合并、汇总表、`reference.bib`、`.star/memory/`）归协调者单写（成员通过 `<run>:PF<n>` 上报计划问题）；独立盲审在全新上下文中运行、不复用实现讨论记录；多 Agent 模式不扩大 `†` 或 STOP 红线权限，并设 2–3 轮无收敛熔断。
 
-[规约 §13](docs/mds/star-workflow/research-workflow-conventions.md#13-harness-adapters) 按能力分级覆盖全部九个宿主：**Antigravity**（`/swarm`、`/teamwork`、按需内联 `run_workflow` 用于强 Schema 采集或物理隔离盲审而不新增 `.agy/workflows/*.py` 静态文件，以及经 `swarm` 模型列表按具体模型绑定 Worker）、**Claude Code**（Agent Teams 与并行 `Agent` 派发）、**Codex**（多 Agent `spawn_agent` 配合按次 `reasoning_effort` 与 `fork_turns: "none"`）、**Kimi Code**（`AgentSwarm` 与模型池别名）、**Pi**（`star_subagent` 的 `tasks[]` / `chain[]`），以及 **Cursor**、**Devin**、**DSH**、**Qwen Code** 的单层子 Agent 兼容。
+[规约 §13](docs/mds/star-workflow/research-workflow-conventions.md#13-harness-adapters) 按能力分级覆盖全部九个宿主：**Antigravity**（`/swarm`、`/teamwork`、按需内联 `run_workflow` 用于强 Schema 采集或物理隔离盲审而不新增 `.agy/workflows/*.py` 静态文件、`agy 1.6.2+` 上 `invoke_subagent` 的具体 Gemini 模型选择，以及经 `swarm` 模型列表按具体模型绑定 Worker）、**Claude Code**（Agent Teams 与并行 `Agent` 派发）、**Codex**（多 Agent `spawn_agent` 配合按次 `reasoning_effort` 与 `fork_turns: "none"`）、**Kimi Code**（`AgentSwarm` 与模型池别名）、**Pi**（`star_subagent` 的 `tasks[]` / `chain[]`），以及 **Cursor**、**Devin**、**DSH**、**Qwen Code** 的单层子 Agent 兼容。
 
 ### 会话钩子
 
@@ -571,7 +571,7 @@ bash execs/configure.sh
 
 | 宿主 | STAR 如何选择受托者模型 |
 | --- | --- |
-| Antigravity | 通过 `invoke_subagent` / `run_workflow` 按次传入 `Model`，仅接受 `inherit`、`flash_lite`、`flash` 或 `pro`（不支持按次思考深度，无需写入文件）；在 `/swarm` 中，协调者还可通过 `swarm` 模型列表为 Worker 绑定具体模型，并用 `swarm` `model` 原地切换等待中的 Worker。 |
+| Antigravity | 在 `agy 1.6.2+` 上将统一的 `.env` slug/`@<depth>`（或带引号显示名）映射到当前会话 `invoke_subagent` 的 `Model` 枚举（4 个内置档位 + 个人 Google 账号 Gemini 会话中启用的 Gemini 显示名；未列出时严格回退 `inherit`，无需写入文件）。`run_workflow` 保持 4 个内置档位（`inherit`、`flash_lite`、`flash`、`pro`）。在 `/swarm` 中，协调者还可通过 `swarm` 模型列表为 Worker 绑定任意具体模型，并用 `swarm` `model` 原地切换等待中的 Worker。 |
 | Claude Code | 按次传入模型；`configure.sh` 同步具名代理和技能清单中的模型与深度。 |
 | [Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents#choosing-models-and-reasoning) | 每次派发传入 `model` 与受支持的 `reasoning_effort`；显式深度即使不换模型，也会触发使用全新上下文的委派。
 | [Kimi Code](https://moonshotai.github.io/kimi-code/en/configuration/config-files.html#subagent-model-pool) | 当前工具通过可选择的 secondary-model pool 提供 `model` 时，传入池接受的别名。模型池由用户自己的 Kimi 配置管理。 |

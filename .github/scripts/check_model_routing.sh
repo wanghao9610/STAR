@@ -270,42 +270,90 @@ for expected in \
 done
 note "Pi summaries report dispatch models and note ignored depth"
 
-# Antigravity consumes only the four invoke_subagent Model literals at dispatch,
-# ignores @<depth>, and warns on unsupported names.
+# Antigravity accepts built-in tiers, unified slug@<depth> (folded to -<depth>),
+# flat slugs, and quoted display names without writing file stamps.
 write_env \
 	'STAR_PLAN_MODEL=agy:pro@high' \
 	'STAR_EXEC_MODEL=agy:flash' \
 	'STAR_READ_MODEL=flash_lite'
 agy_output="$(models_output --harnesses agy)"
 for expected in \
-	'STAR_PLAN_MODEL in .env gives Antigravity at dispatch: Model=pro; @high is ignored because invoke_subagent exposes no per-dispatch depth' \
+	'STAR_PLAN_MODEL in .env gives Antigravity at dispatch: Model=pro; @high is ignored on built-in tiers (use a concrete Gemini slug such as gemini-4-neon@high for per-depth dispatch); no file stamp is required.' \
 	'STAR_EXEC_MODEL in .env gives Antigravity at dispatch: Model=flash; no file stamp is required.' \
 	'STAR_READ_MODEL in .env gives Antigravity at dispatch: Model=flash_lite; no file stamp is required.'; do
-	grep -Fq "${expected}" <<<"${agy_output}" || fail "Antigravity model summary lacks: ${expected}"
+	grep -Fq "${expected}" <<<"${agy_output}" || fail "Antigravity built-in tier summary lacks: ${expected}"
 done
-write_env 'STAR_PLAN_MODEL=agy:custom-model' 'STAR_EXEC_MODEL=' 'STAR_READ_MODEL='
-agy_warn="$(models_output --harnesses agy)"
-grep -Fq "WARNING: STAR_PLAN_MODEL in .env resolves to 'custom-model' for Antigravity, but invoke_subagent Model accepts only inherit, flash_lite, flash, or pro; dispatch will fall back to inherit." <<<"${agy_warn}" ||
-	fail "Antigravity invalid-model warning missing: ${agy_warn}"
+
+write_env \
+	'STAR_PLAN_MODEL=agy:gemini-4-neon@xhigh' \
+	'STAR_EXEC_MODEL=agy:gemini-helium-high' \
+	'STAR_READ_MODEL=agy:gemini-4-hydrogen@low'
+agy_slug_out="$(models_output --harnesses agy)"
+for expected in \
+	'STAR_PLAN_MODEL in .env gives Antigravity at dispatch: model gemini-4-neon-xhigh (from gemini-4-neon@xhigh); check `agy models` and the active session'\''s invoke_subagent Model enum (or `swarm` models); no file stamp is required.' \
+	'STAR_EXEC_MODEL in .env gives Antigravity at dispatch: model gemini-helium-high; check `agy models` and the active session'\''s invoke_subagent Model enum (or `swarm` models); no file stamp is required.' \
+	'STAR_READ_MODEL in .env gives Antigravity at dispatch: model gemini-4-hydrogen-low (from gemini-4-hydrogen@low); check `agy models` and the active session'\''s invoke_subagent Model enum (or `swarm` models); no file stamp is required.'; do
+	grep -Fq "${expected}" <<<"${agy_slug_out}" || fail "Antigravity slug summary lacks: ${expected}"
+done
+
+write_env \
+	'STAR_PLAN_MODEL=agy:gemini-pro-orchestrator-neon' \
+	'STAR_EXEC_MODEL="agy:Gemini Neon (XHigh)"' \
+	'STAR_READ_MODEL="agy:Gemini Hydrogen (Low)@high"'
+agy_disp_out="$(models_output --harnesses agy)"
+for expected in \
+	'STAR_PLAN_MODEL in .env gives Antigravity at dispatch: model gemini-pro-orchestrator-neon; check `agy models` and the active session'\''s invoke_subagent Model enum (or `swarm` models); no file stamp is required.' \
+	'STAR_EXEC_MODEL in .env gives Antigravity at dispatch: model '\''Gemini Neon (XHigh)'\'' (display name; verify it appears in the active session'\''s invoke_subagent Model enum or swarm models); no file stamp is required.' \
+	'NOTE: STAR_READ_MODEL in .env gives Antigravity display name '\''Gemini Hydrogen (Low)'\'' with @high; @high applies to flat model slugs (e.g. gemini-4-neon@high), so @high is ignored here; no file stamp is required.'; do
+	grep -Fq "${expected}" <<<"${agy_disp_out}" || fail "Antigravity display-name summary lacks: ${expected}\n--- output ---\n${agy_disp_out}"
+done
+! grep -Fq 'Gemini Hydrogen (Low)-high' <<<"${agy_disp_out}" ||
+	fail "Antigravity mangled a display name with -<depth>"
+
+write_env \
+	'STAR_PLAN_MODEL=agy:claude-opus-5-5@high' \
+	'STAR_EXEC_MODEL=agy:gemini-4-neon@max' \
+	'STAR_READ_MODEL=agy:gemini-4-neon@2048'
+agy_note_out="$(models_output --harnesses agy)"
+for expected in \
+	'STAR_PLAN_MODEL in .env gives Antigravity at dispatch: model claude-opus-5-5-high (from claude-opus-5-5@high)' \
+	"NOTE: STAR_PLAN_MODEL in .env resolves to 'claude-opus-5-5-high' for Antigravity; invoke_subagent exposes only enabled Gemini models" \
+	'STAR_EXEC_MODEL in .env gives Antigravity at dispatch: model gemini-4-neon-max (from gemini-4-neon@max)' \
+	'NOTE: STAR_EXEC_MODEL in .env uses @max for Antigravity, while Gemini entries in `agy models` use low, medium, high, or xhigh' \
+	'STAR_READ_MODEL in .env gives Antigravity at dispatch: model gemini-4-neon-2048 (from gemini-4-neon@2048)' \
+	'NOTE: STAR_READ_MODEL in .env uses @2048 for Antigravity, while Gemini entries in `agy models` use low, medium, high, or xhigh'; do
+	grep -Fq "${expected}" <<<"${agy_note_out}" || fail "Antigravity gentle NOTE missing: ${expected}\n--- output ---\n${agy_note_out}"
+done
+! grep -Fq 'accepts only inherit, flash_lite, flash, or pro' <<<"${agy_note_out}" ||
+	fail "Antigravity still emits the removed 4-tier-only warning"
+
 agy_adapter=$(harness_adapter Antigravity)
 for rule in \
-	'`invoke_subagent`'\''s `Model` parameter accepts only `inherit`, `flash_lite`, `flash` or `pro`' \
+	'strict per-session enum: the four built-in tiers plus exact display names of enabled Gemini models' \
+	'run `agy models` once (read-only)' \
+	'same-model different-depth' \
+	'never guess or silently downgrade' \
 	'Use `TypeName: "research"` for codebase-only read-only collection and blind reads' \
 	'star-refs-reviewer'; do
 	grep -Fq "${rule}" <<<"${agy_adapter}" || fail "Antigravity shared adapter lacks rule: ${rule}"
 done
-grep -Fq 'TypeName: "research"' "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md" ||
-	fail "Antigravity star-auto lacks research delegate mapping"
-grep -Fq 'star-refs-reviewer' "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md" ||
-	fail "Antigravity star-auto lacks network-fetching collector exception"
-grep -Fq '`inherit` means keep the active session'\''s model' "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md" ||
-	fail "Antigravity star-auto does not treat inherit as keeping the active session model"
-grep -Fq 'WaitMsBeforeAsync: 500' "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md" ||
-	fail "Antigravity star-auto does not use native run_command backgrounding for launch waits"
+for skill_rule in \
+	'strict per-session enum' \
+	'agy models' \
+	'same-model different-depth' \
+	'never guess or silently downgrade' \
+	'`run_workflow` stays on the four built-in tiers' \
+	'TypeName: "research"' \
+	'star-refs-reviewer' \
+	'`inherit` means keep the active session'\''s model' \
+	'WaitMsBeforeAsync: 500'; do
+	grep -Fq "${skill_rule}" "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md" ||
+		fail "Antigravity star-auto lacks rule: ${skill_rule}"
+done
 if grep -Fq 'then end the turn' "${ROOT_DIR}/.agy/skills/star-auto/SKILL.md"; then
 	fail "Antigravity star-auto still unconditionally ends the turn immediately after launching a background command"
 fi
-note "Antigravity summaries validate invoke_subagent Model literals, warn on invalid values, and document delegate routing"
+note "Antigravity summaries fold flat slug@<depth>, preserve display names, emit gentle notes, and document agy 1.6.2+ enum routing"
 
 # --kimi-pool registers the variants and pool keys the kimi tier entries need in
 # Kimi Code's own config: additive, idempotent, never over an existing entry, and

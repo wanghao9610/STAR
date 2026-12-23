@@ -298,7 +298,7 @@ yaml_plain_field_line() { # $1 = field name, $2 = its value; unquoted (Cursor mo
     printf '%s: %s' "$1" "${value}"
 }
 
-cursor_model_stamp() { # $1 = model id, $2 = depth or empty; Cursor's and Devin's model: encoding
+cursor_model_stamp() { # $1 = model id, $2 = depth or empty; Cursor, Devin, and Antigravity flat <model>-<depth> encoding
     local model="$1" depth="$2"
     if [[ -n "${depth}" && "${model}" != *"-${depth}" ]]; then
         printf '%s-%s' "${model}" "${depth}"
@@ -625,7 +625,7 @@ warn_stale_stamps() {
 }
 
 model_stamp_summary() {
-    local harness tier key raw value depth targets any=false
+    local harness tier key raw value depth folded targets any=false
     local summary_harnesses=(agy claude codex cursor devin dsh kimi pi qwen)
     if [[ "${KIMI_POOL}" == true ]]; then
         summary_harnesses=(kimi)
@@ -642,13 +642,43 @@ model_stamp_summary() {
                 case "${value}" in
                     inherit|flash_lite|flash|pro)
                         if [[ -n "${depth}" ]]; then
-                            log "${key} in .env gives Antigravity at dispatch: Model=${value}; @${depth} is ignored because invoke_subagent exposes no per-dispatch depth; no file stamp is required."
+                            log "${key} in .env gives Antigravity at dispatch: Model=${value}; @${depth} is ignored on built-in tiers (use a concrete Gemini slug such as gemini-4-neon@${depth} for per-depth dispatch); no file stamp is required."
                         else
                             log "${key} in .env gives Antigravity at dispatch: Model=${value}; no file stamp is required."
                         fi
                         ;;
+                    *[[:space:]]*)
+                        if [[ -n "${depth}" ]]; then
+                            log "NOTE: ${key} in .env gives Antigravity display name '${value}' with @${depth}; @${depth} applies to flat model slugs (e.g. gemini-4-neon@${depth}), so @${depth} is ignored here; no file stamp is required."
+                        else
+                            log "${key} in .env gives Antigravity at dispatch: model '${value}' (display name; verify it appears in the active session's invoke_subagent Model enum or swarm models); no file stamp is required."
+                        fi
+                        case "${value}" in
+                            [Cc]laude*)
+                                log "NOTE: ${key} in .env names '${value}' for Antigravity; invoke_subagent exposes only enabled Gemini models (and built-in tiers) on a personal Google Account Gemini session, so invoke_subagent will fall back to inherit while /swarm can still pin it if listed."
+                                ;;
+                        esac
+                        ;;
                     *)
-                        log "WARNING: ${key} in .env resolves to '${value}' for Antigravity, but invoke_subagent Model accepts only inherit, flash_lite, flash, or pro; dispatch will fall back to inherit."
+                        folded="$(cursor_model_stamp "${value}" "${depth}")"
+                        if [[ -n "${depth}" ]]; then
+                            log "${key} in .env gives Antigravity at dispatch: model ${folded} (from ${value}@${depth}); check \`agy models\` and the active session's invoke_subagent Model enum (or \`swarm\` models); no file stamp is required."
+                        else
+                            log "${key} in .env gives Antigravity at dispatch: model ${folded}; check \`agy models\` and the active session's invoke_subagent Model enum (or \`swarm\` models); no file stamp is required."
+                        fi
+                        case "${folded}" in
+                            [Cc]laude*)
+                                log "NOTE: ${key} in .env resolves to '${folded}' for Antigravity; invoke_subagent exposes only enabled Gemini models (and built-in tiers) on a personal Google Account Gemini session, so invoke_subagent will fall back to inherit while /swarm can still pin it if listed."
+                                ;;
+                        esac
+                        if [[ -n "${depth}" ]]; then
+                            case "${depth}" in
+                                low|medium|high|xhigh) ;;
+                                *)
+                                    log "NOTE: ${key} in .env uses @${depth} for Antigravity, while Gemini entries in \`agy models\` use low, medium, high, or xhigh; check \`agy models\` — if unlisted, invoke_subagent will fall back to inherit."
+                                    ;;
+                            esac
+                        fi
                         ;;
                 esac
                 any=true

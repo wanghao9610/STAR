@@ -64,7 +64,7 @@ STAR 提供十五个彼此衔接的研究工作流 skill（本文件为 `researc
 
 每个 skill 共用参数形状 `<skill> [TARGET] [DESCRIPTION] [involve=<level>]`（规约 §7.12）。控制 token（`involve=`、`tier=`）最先剥离；`TARGET` 按前缀、slug 或文件名对照 `metds/plans/*_plan.md` 解析（规约 §5）；其余自由文本承载意图、约束与明确操作授权，绝不绕过强制确认点或 STOP 红线授权。`.env` 中的 `STAR_PLAN_MODEL`、`STAR_EXEC_MODEL`、`STAR_READ_MODEL` 把各 skill 的 `**Tier:**` 行映射到 PLAN、EXEC 或 READ 模型及可选 `@<depth>`（规约 §10.8、§13）；直接调用的 skill 留在当前会话模型上，对应档位已配置时在回复首行说明该档位模型。
 
-原生协同多 Agent 会话无需新增斜杠命令：`AGENTS.md` §5 与规约 §6 保持团队拓扑、角色分工、临时 helper、成员协商与在途作业等待/监控策略完全自由，同时守住单写者共享状态（`metds/plans/*`、基分支合并、汇总表、`reference.bib`、`.star/memory/`）、双轨工作区（持久实验叶子用 §11 同级 worktree；纯代码试错可用临时隔离工作区并在清理前合回验证）、独立上下文盲审、不扩大 `†` 与 STOP 红线权限以及 2–3 轮无收敛熔断。规约 §13 按宿主能力分级适配 Antigravity（`/swarm`、`/teamwork`、按需内联 `run_workflow`、`/swarm` 具体模型绑定）、Claude Code（Agent Teams）、Codex（多 Agent `spawn_agent`）、Kimi Code（`AgentSwarm`）、Pi（`star_subagent` `tasks[]`/`chain[]`）及单层子 Agent 宿主（Cursor、Devin、DSH、Qwen Code），`involve=` 钩子解析同步覆盖 `/swarm`、`/teamwork` 与单前置斜杠包装。
+原生协同多 Agent 会话无需新增斜杠命令：`AGENTS.md` §5 与规约 §6 保持团队拓扑、角色分工、临时 helper、成员协商与在途作业等待/监控策略完全自由，同时守住单写者共享状态（`metds/plans/*`、基分支合并、汇总表、`reference.bib`、`.star/memory/`）、双轨工作区（持久实验叶子用 §11 同级 worktree；纯代码试错可用临时隔离工作区并在清理前合回验证）、独立上下文盲审、不扩大 `†` 与 STOP 红线权限以及 2–3 轮无收敛熔断。规约 §13 按宿主能力分级适配 Antigravity（`/swarm`、`/teamwork`、按需内联 `run_workflow`、`agy 1.6.2+` 的 `invoke_subagent` 具体 Gemini 选模、`/swarm` 具体模型绑定）、Claude Code（Agent Teams）、Codex（多 Agent `spawn_agent`）、Kimi Code（`AgentSwarm`）、Pi（`star_subagent` `tasks[]`/`chain[]`）及单层子 Agent 宿主（Cursor、Devin、DSH、Qwen Code），`involve=` 钩子解析同步覆盖 `/swarm`、`/teamwork` 与单前置斜杠包装。
 
 ## 各个 skill
 
